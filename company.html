@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Afri EO Limited — IT Consultancy &amp; Network Services</title>
+<meta name="description" content="Afri EO Services provides IT consultancy, computer and network installation, software and hardware maintenance, cybersecurity support and IT infrastructure management in Nigeria.">
+<style>
+  :root { --bg:#ffffff; --text:#14213d; --muted:#5b6478; --accent:#0b6bcb; --card:#f3f6fb; --line:#dde3ee; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f1624; --text:#e8edf7; --muted:#9aa6bd; --accent:#4da3ff; --card:#18223a; --line:#2a3654; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.6; }
+  .wrap { max-width:960px; margin:0 auto; padding:0 16px; }
+  header { border-bottom:1px solid var(--line); }
+  header .wrap { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:14px 16px; }
+  .brand { font-weight:800; font-size:1.15rem; }
+  nav a { margin-left:16px; color:var(--muted); text-decoration:none; font-weight:600; font-size:.95rem; }
+  nav a:hover { color:var(--accent); }
+  .hero { padding:56px 0 40px; }
+  .hero h1 { font-size:clamp(1.8rem,5vw,2.8rem); line-height:1.15; margin:0 0 14px; }
+  .hero p { color:var(--muted); font-size:1.05rem; max-width:680px; margin:0 0 22px; }
+  .btn { display:inline-block; background:var(--accent); color:#fff; padding:12px 22px; border-radius:10px; text-decoration:none; font-weight:700; }
+  section { padding:36px 0; border-top:1px solid var(--line); }
+  h2 { margin:0 0 16px; font-size:1.5rem; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; }
+  .card h3 { margin:0 0 6px; font-size:1.05rem; }
+  .card p { margin:0; color:var(--muted); font-size:.95rem; }
+  dl { margin:0; display:grid; grid-template-columns:110px 1fr; gap:10px 14px; }
+  dt { font-weight:700; } dd { margin:0; color:var(--muted); }
+  dd a { color:var(--accent); }
+  footer { border-top:1px solid var(--line); padding:22px 0; color:var(--muted); font-size:.9rem; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="brand">Afri EO Limited</div>
+    <nav><a href="#services">Services</a><a href="#about">About</a><a href="#kanbooster">KanBooster</a><a href="#contact">Contact</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <h1>Reliable IT and network services for businesses and individuals</h1>
+    <p>Afri EO Services provides IT consultancy, computer and network installation, software and hardware maintenance, troubleshooting, cybersecurity support, IT infrastructure management, and technical assistance to businesses and individuals.</p>
+    <a class="btn" href="#contact">Contact us</a>
+  </div>
+
+  <section id="services">
+    <h2>What we do</h2>
+    <div class="grid">
+      <div class="card"><h3>IT consultancy</h3><p>Practical advice on the technology your business needs, and how to set it up and run it well.</p></div>
+      <div class="card"><h3>Computer &amp; network installation</h3><p>Installation and configuration of computers, WiFi and wired networks for homes, offices and lodges.</p></div>
+      <div class="card"><h3>Software &amp; hardware maintenance</h3><p>Regular upkeep, updates and repairs so your equipment keeps working.</p></div>
+      <div class="card"><h3>Troubleshooting</h3><p>Fast diagnosis and fixes for network, computer and software problems.</p></div>
+      <div class="card"><h3>Cybersecurity support</h3><p>Help securing devices, networks and accounts against common threats.</p></div>
+      <div class="card"><h3>IT infrastructure management</h3><p>Ongoing management of your servers, networks and equipment.</p></div>
+    </div>
+  </section>
+
+  <section id="about">
+    <h2>About us</h2>
+    <p>Afri EO Limited is a Nigerian company delivering IT consultancy and technical services to businesses and individuals. We combine hands-on installation and maintenance work with clear advice, so our customers get technology that is dependable and easy to use.</p>
+  </section>
+
+  <section id="kanbooster">
+    <h2>KanBooster WiFi</h2>
+    <p>Through our KanBooster service, customers at supported locations can buy internet access vouchers online by bank transfer and receive their voucher code instantly on the website.</p>
+    <p><a class="btn" href="/">Go to KanBooster</a></p>
+  </section>
+
+  <section id="contact">
+    <h2>Contact us</h2>
+    <dl>
+      <dt>Company</dt><dd>Afri EO Limited</dd>
+      <dt>Address</dt><dd>UMUNOKE VILLAGE AKWA SOUTH NO 458 ZIKS AVENUE</dd>
+      <dt>Phone</dt><dd><a href="tel:+234 707 858 2461">+234 707 858 2461</a></dd>
+      <dt>Email</dt><dd><a href="mailto:afrieolimited@gmail.com">afrieolimited@gmail.com</a></dd>
+    </dl>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">&copy; <span id="y"></span> Afri EO Limited. All rights reserved.</div>
+</footer>
+<script>document.getElementById('y').textContent = new Date().getFullYear();</script>
+</body>
+</html>
