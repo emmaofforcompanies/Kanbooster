@@ -338,6 +338,10 @@
 
         <!-- Payment provider tabs -->
         <div style="display:flex; background:var(--surface2); border-radius:12px; padding:4px; margin-bottom:20px; gap:4px;">
+          <button id="tab-btn-bachs" onclick="switchPaymentTab('bachs')"
+            style="display:none; flex:1; padding:10px 6px; border-radius:9px; border:none; background:transparent; color:var(--text2); font-family:'Syne',sans-serif; font-size:0.78rem; font-weight:700; cursor:pointer; transition:all 0.2s; letter-spacing:0.3px;">
+            🔷 Bachs
+          </button>
           <button id="tab-btn-flw" onclick="switchPaymentTab('flw')"
             style="flex:1; padding:10px 6px; border-radius:9px; border:none; background:var(--surface); color:var(--accent); font-family:'Syne',sans-serif; font-size:0.78rem; font-weight:700; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,0.3); transition:all 0.2s; letter-spacing:0.3px;">
             🏦 Flutterwave
@@ -348,6 +352,23 @@
           </button>
         </div>
 
+        <div id="tab-content-bachs" style="display:none;">
+          <div id="bachs-loading" style="text-align:center; padding:20px 0; color:var(--text2); font-size:0.85rem;">
+            <span class="flicker">Preparing secure payment page...</span>
+          </div>
+          <div id="bachs-details" style="display:none;">
+            <div class="alert alert-info" style="margin-bottom:14px;">
+              Tap the button below to pay by bank transfer on the secure Bachs page. Come back here afterwards and tap "I've Paid".
+            </div>
+            <a id="bachs-pay-link" class="btn btn-primary" target="_blank" rel="noopener" href="#" style="display:block; text-align:center; text-decoration:none; margin-bottom:12px;">Pay with Bachs →</a>
+            <button class="btn btn-success" onclick="checkPayment()" id="btn-check-payment-bachs">✅ I've Paid — Check Now</button>
+          </div>
+          <div id="bachs-error" style="display:none;">
+            <div class="alert alert-danger" id="bachs-error-msg"></div>
+          </div>
+        </div>
+
+        
         <!-- Flutterwave tab content -->
         <div id="tab-content-flw">
           <div id="bank-loading" style="text-align:center; padding:20px 0; color:var(--text2); font-size:0.85rem;">
@@ -808,6 +829,7 @@ async function proceedToPayment() {
   selectedProduct.name  = result.product_name;
   pstkPublicKey         = result.pstk_public_key || '';
   pstkLoaded            = false;
+  bachsLoaded           = false;
   localStorage.setItem('kb_last_identifier', identifierCode);
   localStorage.setItem('kb_last_phone', currentPhone);
 
@@ -817,6 +839,7 @@ async function proceedToPayment() {
   hideLoading();
   showPage('page-3');
   setStep(3);
+  switchPaymentTab(window._defaultPayTab || 'flw');
   loadBankAccount(bankAccountPromise);
 }
 
@@ -826,38 +849,50 @@ async function proceedToPayment() {
 let activePaymentTab = 'flw';
 let pstkPublicKey    = '';
 let pstkLoaded       = false;
+let bachsLoaded      = false;
 
 function switchPaymentTab(tab) {
   activePaymentTab = tab;
-  const flwBtn     = document.getElementById('tab-btn-flw');
-  const pstkBtn    = document.getElementById('tab-btn-pstk');
-  const flwContent = document.getElementById('tab-content-flw');
-  const pstkContent= document.getElementById('tab-content-pstk');
-
-  if (tab === 'flw') {
-    flwBtn.style.background  = 'var(--surface)';
-    flwBtn.style.color       = 'var(--accent)';
-    flwBtn.style.boxShadow   = '0 2px 8px rgba(0,0,0,0.3)';
-    pstkBtn.style.background = 'transparent';
-    pstkBtn.style.color      = 'var(--text2)';
-    pstkBtn.style.boxShadow  = 'none';
-    flwContent.style.display  = 'block';
-    pstkContent.style.display = 'none';
-  } else {
-    pstkBtn.style.background = 'var(--surface)';
-    pstkBtn.style.color      = '#36d07e';
-    pstkBtn.style.boxShadow  = '0 2px 8px rgba(0,0,0,0.3)';
-    flwBtn.style.background  = 'transparent';
-    flwBtn.style.color       = 'var(--text2)';
-    flwBtn.style.boxShadow   = 'none';
-    pstkContent.style.display = 'block';
-    flwContent.style.display  = 'none';
-
-    // Load Paystack account on first switch to tab
-    if (!pstkLoaded) {
-      pstkLoaded = true;
-      loadPaystackBankAccount();
+  const tabs = {
+    bachs: { btn: 'tab-btn-bachs', content: 'tab-content-bachs', color: 'var(--accent)' },
+    flw:   { btn: 'tab-btn-flw',   content: 'tab-content-flw',   color: 'var(--accent)' },
+    pstk:  { btn: 'tab-btn-pstk',  content: 'tab-content-pstk',  color: '#36d07e' },
+  };
+  Object.keys(tabs).forEach(function(k) {
+    const btn = document.getElementById(tabs[k].btn);
+    const content = document.getElementById(tabs[k].content);
+    const active = (k === tab);
+    if (btn) {
+      btn.style.background = active ? 'var(--surface)' : 'transparent';
+      btn.style.color      = active ? tabs[k].color : 'var(--text2)';
+      btn.style.boxShadow  = active ? '0 2px 8px rgba(0,0,0,0.3)' : 'none';
     }
+    if (content) content.style.display = active ? 'block' : 'none';
+  });
+  if (tab === 'pstk' && !pstkLoaded) { pstkLoaded = true; loadPaystackBankAccount(); }
+  if (tab === 'bachs' && !bachsLoaded) { bachsLoaded = true; loadBachsCheckout(); }
+}
+
+async function loadBachsCheckout() {
+  document.getElementById('bachs-loading').style.display = 'block';
+  document.getElementById('bachs-details').style.display = 'none';
+  document.getElementById('bachs-error').style.display   = 'none';
+  try {
+    const result = await apiPost('/api/get-bachs-checkout', { identifier_code: identifierCode });
+    if (!result.checkout_url || String(result.checkout_url).indexOf('https://') !== 0) {
+      throw new Error('Could not prepare Bachs payment. Try another tab.');
+    }
+    const link = document.getElementById('bachs-pay-link');
+    link.href = result.checkout_url;
+    const price = parseFloat(selectedProduct.price);
+    link.textContent = 'Pay ₦' + price.toLocaleString('en-NG', {minimumFractionDigits:2, maximumFractionDigits:2}) + ' with Bachs →';
+    document.getElementById('bachs-loading').style.display = 'none';
+    document.getElementById('bachs-details').style.display = 'block';
+  } catch(e) {
+    bachsLoaded = false;
+    document.getElementById('bachs-loading').style.display = 'none';
+    document.getElementById('bachs-error-msg').textContent = e.message || 'Could not prepare Bachs payment. Try another tab.';
+    document.getElementById('bachs-error').style.display   = 'block';
   }
 }
 
@@ -936,11 +971,13 @@ function copyAccountNumber(elementId) {
 // CHECK PAYMENT (manual)
 // ============================================
 async function checkPayment() {
-  const btnFlw  = document.getElementById('btn-check-payment');
-  const btnPstk = document.getElementById('btn-check-payment-pstk');
-  const btn = activePaymentTab === 'pstk' ? btnPstk : btnFlw;
-  if (btnFlw)  { btnFlw.disabled  = true; btnFlw.textContent  = '⏳ Checking...'; }
-  if (btnPstk) { btnPstk.disabled = true; btnPstk.textContent = '⏳ Checking...'; }
+  const btns = ['btn-check-payment', 'btn-check-payment-pstk', 'btn-check-payment-bachs']
+    .map(function(id) { return document.getElementById(id); }).filter(Boolean);
+  const setBtns = function(disabled, text) {
+    btns.forEach(function(b) { b.disabled = disabled; b.textContent = text; });
+  };
+  const IDLE = '✅ I\'ve Paid — Check Now';
+  setBtns(true, '⏳ Checking...');
 
   try {
     const result = await apiGet(`/api/transaction-status?code=${encodeURIComponent(identifierCode)}`);
@@ -952,13 +989,12 @@ async function checkPayment() {
     }
 
     if (result.status === 'confirmed') {
-      // Try to deliver now
       try {
         const deliver = await apiPost('/api/confirm-payment', {
           identifier_code: identifierCode,
           flw_ref: '',
           tx_ref: identifierCode,
-          payment_provider: activePaymentTab === 'pstk' ? 'Paystack' : 'Flutterwave',
+          payment_provider: activePaymentTab === 'pstk' ? 'Paystack' : (activePaymentTab === 'bachs' ? 'Bachs' : 'Flutterwave'),
         });
         if (deliver.success && deliver.voucher) {
           saveVoucherLocally(deliver.voucher);
@@ -969,36 +1005,26 @@ async function checkPayment() {
     }
 
     if (result.status === 'underpaid') {
-      if (btnFlw)  { btnFlw.disabled  = false; btnFlw.textContent  = '✅ I\'ve Paid — Check Now'; }
-    if (btnPstk) { btnPstk.disabled = false; btnPstk.textContent = '✅ I\'ve Paid — Check Now'; }
+      setBtns(false, IDLE);
       alert(`⚠️ Underpayment detected. Contact support: ${settings.support_phone || ''}`);
       return;
     }
-
     if (result.status === 'overpaid') {
-      if (btnFlw)  { btnFlw.disabled  = false; btnFlw.textContent  = '✅ I\'ve Paid — Check Now'; }
-    if (btnPstk) { btnPstk.disabled = false; btnPstk.textContent = '✅ I\'ve Paid — Check Now'; }
+      setBtns(false, IDLE);
       alert(`⚠️ Overpayment detected. Contact support: ${settings.support_phone || ''}`);
       return;
     }
-
     if (result.status === 'out_of_stock') {
-      if (btnFlw)  { btnFlw.disabled  = false; btnFlw.textContent  = '🔄 Try Again'; }
-    if (btnPstk) { btnPstk.disabled = false; btnPstk.textContent = '🔄 Try Again'; }
+      setBtns(false, '🔄 Try Again');
       alert(`⚠️ Out of stock. Contact support: ${settings.support_phone || ''}`);
       return;
     }
 
-    if (btnFlw)  { btnFlw.disabled  = false; btnFlw.textContent  = '⏳ Not yet — Try Again'; }
-    if (btnPstk) { btnPstk.disabled = false; btnPstk.textContent = '⏳ Not yet — Try Again'; }
-    setTimeout(() => {
-      if (btnFlw)  btnFlw.textContent  = '✅ I\'ve Paid — Check Now';
-      if (btnPstk) btnPstk.textContent = '✅ I\'ve Paid — Check Now';
-    }, 5000);
+    setBtns(false, '⏳ Not yet — Try Again');
+    setTimeout(function() { btns.forEach(function(b) { b.textContent = IDLE; }); }, 5000);
 
   } catch(e) {
-    if (btnFlw)  { btnFlw.disabled  = false; btnFlw.textContent  = '✅ I\'ve Paid — Check Now'; }
-    if (btnPstk) { btnPstk.disabled = false; btnPstk.textContent = '✅ I\'ve Paid — Check Now'; }
+    setBtns(false, IDLE);
     console.error('checkPayment error:', e);
   }
 }
@@ -1356,14 +1382,13 @@ window.onload = async () => {
     }
 
     // Payment provider visibility
-    const flwOn  = (settings.flutterwave_enabled || 'on') !== 'off';
-    const pstkOn = (settings.paystack_enabled    || 'on') !== 'off';
-    if (!flwOn)  document.getElementById('tab-btn-flw').style.display  = 'none';
-    if (!pstkOn) document.getElementById('tab-btn-pstk').style.display = 'none';
-
-    // If Flutterwave off, auto-switch to Paystack tab on page load
-    if (!flwOn && pstkOn) window._defaultPayTab = 'pstk';
-    else window._defaultPayTab = 'flw';
+    const bachsOn = String(settings.bachs_enabled || 'off').trim().toLowerCase() === 'on';
+    const flwOn   = (settings.flutterwave_enabled || 'on') !== 'off';
+    const pstkOn  = (settings.paystack_enabled    || 'on') !== 'off';
+    if (bachsOn) document.getElementById('tab-btn-bachs').style.display = 'block';
+    if (!flwOn)  document.getElementById('tab-btn-flw').style.display   = 'none';
+    if (!pstkOn) document.getElementById('tab-btn-pstk').style.display  = 'none';
+    window._defaultPayTab = bachsOn ? 'bachs' : (flwOn ? 'flw' : (pstkOn ? 'pstk' : 'flw'));
 
     initTutorial();
   } catch(e) {}
