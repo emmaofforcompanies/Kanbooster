@@ -817,6 +817,206 @@ app.post('/api/bachs-webhook', async (req, res) => {
 });
 
 
+// ============================================
+// MONNIFY (bank transfer account shown on our site)
+// ============================================
+
+const MONNIFY_BASE = (process.env.MONNIFY_BASE_URL || 'https://api.monnify.com').replace(/\/+$/, '');
+let monnifyTokenCache = { token: null, expires: 0 };
+
+function monnifyCall(method, pathAndQuery, bodyObj, token, basicAuth) {
+  const https = require('https');
+  const u = new URL(MONNIFY_BASE + pathAndQuery);
+  const payload = bodyObj ? JSON.stringify(bodyObj) : null;
+  const headers = { 'Content-Type': 'application/json' };
+  if (basicAuth) headers['Authorization'] = 'Basic ' + basicAuth;
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+  if (payload) headers['Content-Length'] = Buffer.byteLength(payload);
+  return new Promise((resolve, reject) => {
+    const r = https.request({ hostname: u.hostname, path: u.pathname + u.search, method, headers }, (response) => {
+      let d = '';
+      response.on('data', c => d += c);
+      response.on('end', () => {
+        try { resolve({ status: response.statusCode, body: JSON.parse(d) }); }
+        catch (e) { reject(new Error('Invalid response from Monnify')); }
+      });
+    });
+    r.setTimeout(15000, () => r.destroy(new Error('Monnify request timed out')));
+    r.on('error', reject);
+    if (payload) r.write(payload);
+    r.end();
+  });
+}
+
+async function getMonnifyToken() {
+  if (monnifyTokenCache.token && Date.now() < monnifyTokenCache.expires) return monnifyTokenCache.token;
+  const key = process.env.MONNIFY_API_KEY, secret = process.env.MONNIFY_SECRET_KEY;
+  if (!key || !secret) throw new Error('Monnify is not configured');
+  const basic = Buffer.from(`${key}:${secret}`).toString('base64');
+  const r = await monnifyCall('POST', '/api/v1/auth/login', null, null, basic);
+  const token = r.body && r.body.responseBody && r.body.responseBody.accessToken;
+  if (!token) throw new Error('Monnify login failed');
+  monnifyTokenCache = { token, expires: Date.now() + 50 * 60 * 1000 }; // token lasts 1 hour
+  return token;
+}
+
+// Customer taps the Monnify tab -> we make an account number for this purchase only
+app.post('/api/get-monnify-account', async (req, res) => {
+  try {
+    const identifierCode = sanitizeString(req.body.identifier_code || '', 30);
+    if (!isValidIdentifier(identifierCode)) return res.status(400).json({ error: 'Invalid identifier' });
+    if (!process.env.MONNIFY_CONTRACT_CODE) return res.status(500).json({ error: 'Monnify is not configured' });
+
+    // On/off switch (Admin -> Settings -> monnify_enabled)
+    const { data: flag } = await supabase.from('settings')
+      .select('setting_value').eq('setting_name', 'monnify_enabled').single();
+    if (!flag || String(flag.setting_value).trim().toLowerCase() !== 'on') {
+      return res.status(400).json({ error: 'Monnify payments are currently unavailable' });
+    }
+
+    // The amount always comes from our database, never from the browser
+    const { data: txn } = await supabase.from('web_transactions')
+      .select('amount, status').eq('payment_code', identifierCode).single();
+    if (!txn) return res.status(404).json({ error: 'Transaction not found' });
+    if (!['pending', 'confirmed'].includes(txn.status)) {
+      return res.status(400).json({ error: 'This transaction can no longer be paid' });
+    }
+
+    const token = await getMonnifyToken();
+
+    // 1) Start the transaction (our identifier is the payment reference)
+    let ref = null;
+    const init = await monnifyCall('POST', '/api/v1/merchant/transactions/init-transaction', {
+      amount: Number(txn.amount),
+      customerName: 'KanBooster Customer',
+      customerEmail: identifierCode.toLowerCase() + '@kanbooster.website',
+      paymentReference: identifierCode,
+      paymentDescription: 'WiFi voucher',
+      currencyCode: 'NGN',
+      contractCode: process.env.MONNIFY_CONTRACT_CODE,
+      paymentMethods: ['ACCOUNT_TRANSFER'],
+    }, token);
+    ref = init.body && init.body.responseBody && init.body.responseBody.transactionReference;
+
+    // Same purchase opened twice (reload, switching tabs): reuse the existing one
+    if (!ref) {
+      const q = await monnifyCall('GET', '/api/v2/merchant/transactions/query?paymentReference=' + encodeURIComponent(identifierCode), null, token);
+      ref = q.body && q.body.responseBody && q.body.responseBody.transactionReference;
+    }
+    if (!ref) {
+      console.error('Monnify init error:', init.status, JSON.stringify(init.body));
+      return res.status(400).json({ error: 'Could not create Monnify account. Try another tab.' });
+    }
+
+    // 2) Ask for the bank transfer account for that transaction
+    const pay = await monnifyCall('POST', '/api/v1/merchant/bank-transfer/init-payment', { transactionReference: ref }, token);
+    const a = pay.body && pay.body.responseBody;
+    if (!a || !a.accountNumber) {
+      console.error('Monnify account error:', pay.status, JSON.stringify(pay.body));
+      return res.status(400).json({ error: 'Could not get Monnify account. Try another tab.' });
+    }
+
+    const secs = parseInt(a.accountDurationSeconds, 10);
+    res.json({
+      success: true,
+      bank_name: a.bankName,
+      account_number: a.accountNumber,
+      account_name: a.accountName,
+      amount: Number(a.totalPayable || a.amount || txn.amount),
+      expires_at: secs > 0 ? new Date(Date.now() + secs * 1000).toISOString() : null,
+    });
+  } catch (e) {
+    console.error('get-monnify-account error:', e);
+    res.status(500).json({ error: 'Could not start Monnify payment' });
+  }
+});
+
+// Asks Monnify directly whether this purchase was paid. If yes -> deliver the voucher (only once).
+async function monnifyVerifyAndDeliver(identifierCode) {
+  const { data: txn } = await supabase.from('web_transactions')
+    .select('*').eq('payment_code', identifierCode).single();
+  if (!txn) return 'not_found';
+  if (txn.status === 'completed' && txn.voucher_code) return 'completed';
+  if (!['pending', 'confirmed'].includes(txn.status)) return txn.status;
+
+  const token = await getMonnifyToken();
+  const q = await monnifyCall('GET', '/api/v2/merchant/transactions/query?paymentReference=' + encodeURIComponent(identifierCode), null, token);
+  const m = q.body && q.body.responseBody;
+  if (!m || String(m.paymentStatus).toUpperCase() !== 'PAID') return 'pending';
+
+  const paid = parseFloat(m.amountPaid);
+  const expected = parseFloat(txn.amount);
+  const ref = String(m.transactionReference || '');
+
+  if (!(paid >= expected - 0.01)) {
+    await supabase.from('web_transactions')
+      .update({ status: 'underpaid', flw_ref: ref, payment_provider: 'Monnify' })
+      .eq('payment_code', identifierCode);
+    return 'underpaid';
+  }
+
+  // Only one delivery at a time, even if webhook and "I've Paid" arrive together
+  const claimed = await claimTransactionForVerification(identifierCode, txn.status);
+  if (!claimed) return 'pending';
+
+  const voucher = await assignVoucher(txn.product_id, txn.site_name);
+  if (!voucher) {
+    await supabase.from('web_transactions')
+      .update({ status: 'out_of_stock', flw_ref: ref, payment_provider: 'Monnify' })
+      .eq('payment_code', identifierCode);
+    return 'out_of_stock';
+  }
+
+  await supabase.from('web_transactions').update({
+    status: 'completed',
+    voucher_code: voucher,
+    sent: 'delivered',
+    delivery_method: 'web',
+    flw_ref: ref,
+    payment_provider: 'Monnify',
+    delivered_at: new Date().toISOString(),
+  }).eq('payment_code', identifierCode);
+  return 'completed';
+}
+
+// Monnify tells us something was paid. We do not trust the message itself:
+// we take only the reference from it and confirm with Monnify directly.
+app.post('/api/monnify-webhook', async (req, res) => {
+  try {
+    const crypto = require('crypto');
+    const secret = process.env.MONNIFY_SECRET_KEY;
+    const sig = String(req.headers['monnify-signature'] || '');
+    if (secret && req.rawBody) {
+      const expectedSig = crypto.createHmac('sha512', secret).update(req.rawBody).digest('hex');
+      if (sig !== expectedSig) console.warn('Monnify webhook: signature did not match (continuing, payment is verified with Monnify)');
+    }
+
+    const body = req.body || {};
+    const d = body.eventData || body;
+    const identifierCode = d.paymentReference;
+    if (!identifierCode || !isValidIdentifier(identifierCode)) return res.status(200).json({ received: true });
+
+    await monnifyVerifyAndDeliver(identifierCode);
+    res.status(200).json({ received: true });
+  } catch (e) {
+    console.error('Monnify webhook error:', e);
+    if (!res.headersSent) res.status(500).end(); // non-200 makes Monnify retry
+  }
+});
+
+// "I've Paid" button on the Monnify tab
+app.post('/api/monnify-verify', async (req, res) => {
+  try {
+    const identifierCode = sanitizeString(req.body.identifier_code || '', 30);
+    if (!isValidIdentifier(identifierCode)) return res.status(400).json({ error: 'Invalid identifier' });
+    const state = await monnifyVerifyAndDeliver(identifierCode);
+    res.json({ state });
+  } catch (e) {
+    console.error('monnify-verify error:', e);
+    res.status(500).json({ error: 'Could not check payment' });
+  }
+});
+
 
 app.post('/api/get-paystack-bank-account', async (req, res) => {
   try {
@@ -1504,7 +1704,7 @@ app.post('/api/retrieve-voucher', async (req, res) => {
 // Get settings (only safe public ones)
 app.get('/api/public-settings', async (req, res) => {
   try {
-    const SAFE_SETTINGS = ['support_phone', 'terms_link', 'tutorial_link', 'auto_check_interval', 'review_link', 'Max_no_id', 'flutterwave_enabled', 'paystack_enabled', 'bachs_enabled'];
+    const SAFE_SETTINGS = ['support_phone', 'terms_link', 'tutorial_link', 'auto_check_interval', 'review_link', 'Max_no_id', 'flutterwave_enabled', 'paystack_enabled', 'bachs_enabled', 'monnify_enabled'];
     const { data } = await supabase.from('settings').select('*').in('setting_name', SAFE_SETTINGS);
     const result = {};
     if (data) data.forEach(s => { result[s.setting_name] = s.setting_value; });
