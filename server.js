@@ -92,7 +92,10 @@ app.use(cors({
   credentials: true
 }));
 
-app.use(express.json({ limit: '10kb' })); // limit body size
+app.use(express.json({
+  limit: '10kb',
+  verify: (req, res, buf) => { req.rawBody = buf; },
+})); // limit body size
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
 
 // ============================================
@@ -645,6 +648,174 @@ res.json({
     res.status(500).json({ error: e.message });
   }
 });
+
+// ============================================
+// BACHS (hosted checkout, bank transfer)
+// ============================================
+
+// Customer taps "Bachs" tab -> we create a Bachs payment page and hand back its link
+app.post('/api/get-bachs-checkout', async (req, res) => {
+  try {
+    const https = require('https');
+    const identifierCode = sanitizeString(req.body.identifier_code || '', 30);
+    if (!isValidIdentifier(identifierCode)) return res.status(400).json({ error: 'Invalid identifier' });
+
+    const secretKey = process.env.BACHS_SECRET_KEY;
+    if (!secretKey) return res.status(500).json({ error: 'Bachs is not configured' });
+
+    // On/off switch (Admin -> Settings -> bachs_enabled)
+    const { data: flag } = await supabase.from('settings')
+      .select('setting_value').eq('setting_name', 'bachs_enabled').single();
+    if (!flag || String(flag.setting_value).trim().toLowerCase() !== 'on') {
+      return res.status(400).json({ error: 'Bachs payments are currently unavailable' });
+    }
+
+    // The amount always comes from our database, never from the browser
+    const { data: txn } = await supabase.from('web_transactions')
+      .select('amount, status').eq('payment_code', identifierCode).single();
+    if (!txn) return res.status(404).json({ error: 'Transaction not found' });
+    if (!['pending', 'confirmed'].includes(txn.status)) {
+      return res.status(400).json({ error: 'This transaction can no longer be paid' });
+    }
+
+    const siteUrl = process.env.SITE_URL || 'https://kanbooster.website/';
+    const payload = JSON.stringify({
+      pricing: { currency: 'NGN', amount: Number(txn.amount).toFixed(2) },
+      reference: identifierCode,
+      metadata: { identifier: identifierCode },
+      success_url: siteUrl,
+      cancel_url: siteUrl,
+      payment_method_types: ['NGN_BANK_TRANSFER'],
+      expires_in_minutes: 30,
+    });
+
+    const host = secretKey.startsWith('sk_live_') ? 'api.bachs.io' : 'sandbox-api.bachs.io';
+    const result = await new Promise((resolve, reject) => {
+      const r = https.request({
+        hostname: host,
+        path: '/v1/checkout-sessions',
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${secretKey}`,
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(payload),
+          'Idempotency-Key': `checkout-${identifierCode}`,
+        },
+      }, (response) => {
+        let d = '';
+        response.on('data', c => d += c);
+        response.on('end', () => {
+          try { resolve({ status: response.statusCode, body: JSON.parse(d) }); }
+          catch (e) { reject(new Error('Invalid response from Bachs')); }
+        });
+      });
+      r.setTimeout(15000, () => r.destroy(new Error('Bachs request timed out')));
+      r.on('error', reject);
+      r.write(payload);
+      r.end();
+    });
+
+    if (!result.body || !result.body.checkout_url) {
+      console.error('Bachs checkout error:', result.status, JSON.stringify(result.body));
+      return res.status(400).json({ error: (result.body && (result.body.detail || result.body.message)) || 'Could not create Bachs payment page' });
+    }
+
+    res.json({ success: true, checkout_url: result.body.checkout_url });
+  } catch (e) {
+    console.error('get-bachs-checkout error:', e);
+    res.status(500).json({ error: 'Could not start Bachs payment' });
+  }
+});
+
+// Checks the X-Bachs-Signature-V2 header: t=<timestamp>,v1=<hmac of "timestamp.rawBody">
+function verifyBachsSignature(header, rawBody, secret) {
+  const crypto = require('crypto');
+  if (!header || !rawBody || !secret) return false;
+  let ts = null;
+  const sigs = [];
+  for (const part of String(header).split(',')) {
+    const i = part.indexOf('=');
+    if (i < 0) continue;
+    const k = part.slice(0, i).trim();
+    const v = part.slice(i + 1).trim();
+    if (k === 't') ts = v;
+    if (k === 'v1') sigs.push(v);
+  }
+  if (!ts || Math.abs(Date.now() / 1000 - parseInt(ts, 10)) > 300) return false;
+  const expected = crypto.createHmac('sha256', secret).update(`${ts}.`).update(rawBody).digest('hex');
+  return sigs.some(s => s.length === expected.length &&
+    crypto.timingSafeEqual(Buffer.from(s), Buffer.from(expected)));
+}
+
+// Bachs tells us a payment succeeded -> deliver the voucher
+app.post('/api/bachs-webhook', async (req, res) => {
+  try {
+    if (!verifyBachsSignature(req.headers['x-bachs-signature-v2'], req.rawBody, process.env.BACHS_WEBHOOK_SECRET)) {
+      console.warn('Bachs webhook: invalid signature');
+      return res.status(401).end();
+    }
+
+    const event = req.body || {};
+    const d = event.data || {};
+
+    // Only successful payments matter; acknowledge everything else
+    if (event.type !== 'collection.succeeded' || d.status !== 'SUCCEEDED') {
+      return res.status(200).json({ received: true });
+    }
+
+    const identifierCode = d.reference || (d.metadata && d.metadata.identifier);
+    if (!identifierCode || !isValidIdentifier(identifierCode)) {
+      return res.status(200).json({ received: true }); // e.g. a plain deposit, not one of our checkouts
+    }
+
+    const { data: txn } = await supabase.from('web_transactions')
+      .select('*').eq('payment_code', identifierCode).single();
+    if (!txn) return res.status(200).json({ received: true });
+
+    // Already delivered, or another request is delivering it right now
+    if (txn.status === 'completed' && txn.voucher_code) return res.status(200).json({ received: true });
+    if (!['pending', 'confirmed'].includes(txn.status)) return res.status(200).json({ received: true });
+
+    const chargeId = String(d.charge_id || '');
+    const paid = parseFloat(d.amount);
+    const expected = parseFloat(txn.amount);
+
+    if (d.currency !== 'NGN' || !(paid >= expected - 0.01)) {
+      await supabase.from('web_transactions')
+        .update({ status: 'underpaid', flw_ref: chargeId, payment_provider: 'Bachs' })
+        .eq('payment_code', identifierCode);
+      return res.status(200).json({ received: true });
+    }
+
+    // Only one delivery at a time, even if Bachs sends the same event twice
+    const claimed = await claimTransactionForVerification(identifierCode, txn.status);
+    if (!claimed) return res.status(200).json({ received: true });
+
+    const voucher = await assignVoucher(txn.product_id, txn.site_name);
+    if (!voucher) {
+      await supabase.from('web_transactions')
+        .update({ status: 'out_of_stock', flw_ref: chargeId, payment_provider: 'Bachs' })
+        .eq('payment_code', identifierCode);
+      return res.status(200).json({ received: true });
+    }
+
+    await supabase.from('web_transactions').update({
+      status: 'completed',
+      voucher_code: voucher,
+      sent: 'delivered',
+      delivery_method: 'web',
+      flw_ref: chargeId,
+      payment_provider: 'Bachs',
+      delivered_at: new Date().toISOString(),
+    }).eq('payment_code', identifierCode);
+
+    res.status(200).json({ received: true });
+  } catch (e) {
+    console.error('Bachs webhook error:', e);
+    if (!res.headersSent) res.status(500).end(); // non-200 makes Bachs retry
+  }
+});
+
 
 
 app.post('/api/get-paystack-bank-account', async (req, res) => {
@@ -1333,7 +1504,7 @@ app.post('/api/retrieve-voucher', async (req, res) => {
 // Get settings (only safe public ones)
 app.get('/api/public-settings', async (req, res) => {
   try {
-    const SAFE_SETTINGS = ['support_phone', 'terms_link', 'tutorial_link', 'auto_check_interval', 'review_link', 'Max_no_id', 'flutterwave_enabled', 'paystack_enabled'];
+    const SAFE_SETTINGS = ['support_phone', 'terms_link', 'tutorial_link', 'auto_check_interval', 'review_link', 'Max_no_id', 'flutterwave_enabled', 'paystack_enabled', 'bachs_enabled'];
     const { data } = await supabase.from('settings').select('*').in('setting_name', SAFE_SETTINGS);
     const result = {};
     if (data) data.forEach(s => { result[s.setting_name] = s.setting_value; });
