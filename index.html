@@ -338,6 +338,10 @@
 
         <!-- Payment provider tabs -->
         <div style="display:flex; background:var(--surface2); border-radius:12px; padding:4px; margin-bottom:20px; gap:4px;">
+          <button id="tab-btn-monnify" onclick="switchPaymentTab('monnify')"
+            style="display:none; flex:1; padding:10px 6px; border-radius:9px; border:none; background:transparent; color:var(--text2); font-family:'Syne',sans-serif; font-size:0.78rem; font-weight:700; cursor:pointer; transition:all 0.2s; letter-spacing:0.3px;">
+            🟣 Monnify
+          </button>
           <button id="tab-btn-bachs" onclick="switchPaymentTab('bachs')"
             style="display:none; flex:1; padding:10px 6px; border-radius:9px; border:none; background:transparent; color:var(--text2); font-family:'Syne',sans-serif; font-size:0.78rem; font-weight:700; cursor:pointer; transition:all 0.2s; letter-spacing:0.3px;">
             🔷 Bachs
@@ -352,6 +356,51 @@
           </button>
         </div>
 
+
+
+<!-- Monnify tab content -->
+<div id="tab-content-monnify" style="display:none;">
+  <div id="monnify-loading" style="text-align:center; padding:20px 0; color:var(--text2); font-size:0.85rem;">
+    <span class="flicker">Generating account...</span>
+  </div>
+  <div id="monnify-details" style="display:none;">
+    <div style="background:var(--surface2); border:1px solid var(--border); border-radius:12px; padding:14px; margin-bottom:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <span style="font-size:0.75rem; color:var(--text2); text-transform:uppercase;">Bank</span>
+        <span id="monnify-bank-name" style="font-weight:600; color:var(--text);"></span>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <span style="font-size:0.75rem; color:var(--text2); text-transform:uppercase;">Account No.</span>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span id="monnify-account-number" style="font-family:'JetBrains Mono',monospace; font-size:1.1rem; color:var(--accent); font-weight:700; letter-spacing:2px;"></span>
+          <button onclick="copyAccountNumber('monnify-account-number')" style="background:var(--border); border:none; border-radius:6px; color:var(--text); padding:4px 8px; cursor:pointer; font-size:0.75rem;">Copy</button>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <span style="font-size:0.75rem; color:var(--text2); text-transform:uppercase;">Account Name</span>
+        <span id="monnify-account-name" style="color:var(--text); font-size:0.85rem;"></span>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <span style="font-size:0.75rem; color:var(--text2); text-transform:uppercase;">Amount</span>
+        <span id="monnify-amount" style="color:var(--success); font-weight:700;"></span>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-size:0.75rem; color:var(--text2); text-transform:uppercase;">Expires</span>
+        <span id="monnify-expiry" style="color:var(--warning); font-size:0.85rem;"></span>
+      </div>
+    </div>
+    <div class="alert alert-info" style="font-size:0.8rem; margin-bottom:12px;">
+      ⚠️ Transfer the <strong>exact amount</strong> shown. Click "I've Paid — Check Now" to get voucher.
+    </div>
+    <button class="btn btn-success" onclick="checkPayment()" id="btn-check-payment-monnify">✅ I've Paid — Check Now</button>
+  </div>
+  <div id="monnify-error" style="display:none;">
+    <div class="alert alert-danger" id="monnify-error-msg"></div>
+  </div>
+</div>
+        
+            <!-- Bachs tab content -->
+        
         <div id="tab-content-bachs" style="display:none;">
           <div id="bachs-loading" style="text-align:center; padding:20px 0; color:var(--text2); font-size:0.85rem;">
             <span class="flicker">Preparing secure payment page...</span>
@@ -830,6 +879,7 @@ async function proceedToPayment() {
   pstkPublicKey         = result.pstk_public_key || '';
   pstkLoaded            = false;
   bachsLoaded           = false;
+  monnifyLoaded         = false;
   localStorage.setItem('kb_last_identifier', identifierCode);
   localStorage.setItem('kb_last_phone', currentPhone);
 
@@ -850,10 +900,12 @@ let activePaymentTab = 'flw';
 let pstkPublicKey    = '';
 let pstkLoaded       = false;
 let bachsLoaded      = false;
+let monnifyLoaded    = false;
 
 function switchPaymentTab(tab) {
   activePaymentTab = tab;
   const tabs = {
+    monnify: { btn: 'tab-btn-monnify', content: 'tab-content-monnify', color: 'var(--accent)' },
     bachs: { btn: 'tab-btn-bachs', content: 'tab-content-bachs', color: 'var(--accent)' },
     flw:   { btn: 'tab-btn-flw',   content: 'tab-content-flw',   color: 'var(--accent)' },
     pstk:  { btn: 'tab-btn-pstk',  content: 'tab-content-pstk',  color: '#36d07e' },
@@ -870,9 +922,37 @@ function switchPaymentTab(tab) {
     if (content) content.style.display = active ? 'block' : 'none';
   });
   if (tab === 'pstk' && !pstkLoaded) { pstkLoaded = true; loadPaystackBankAccount(); }
+  if (tab === 'monnify' && !monnifyLoaded) { monnifyLoaded = true; loadMonnifyAccount(); }
   if (tab === 'bachs' && !bachsLoaded) { bachsLoaded = true; loadBachsCheckout(); }
 }
 
+
+async function loadMonnifyAccount() {
+  document.getElementById('monnify-loading').style.display = 'block';
+  document.getElementById('monnify-details').style.display = 'none';
+  document.getElementById('monnify-error').style.display   = 'none';
+  try {
+    const result = await apiPost('/api/get-monnify-account', { identifier_code: identifierCode });
+    document.getElementById('monnify-bank-name').textContent       = result.bank_name;
+    document.getElementById('monnify-account-number').textContent  = result.account_number;
+    document.getElementById('monnify-account-name').textContent    = result.account_name;
+    document.getElementById('monnify-amount').textContent = `₦${parseFloat(result.amount).toLocaleString('en-NG', {minimumFractionDigits:2, maximumFractionDigits:2})}`;
+    if (result.expires_at) {
+      document.getElementById('monnify-expiry').textContent = new Date(result.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    } else {
+      document.getElementById('monnify-expiry').textContent = '30 minutes';
+    }
+    document.getElementById('monnify-loading').style.display = 'none';
+    document.getElementById('monnify-details').style.display = 'block';
+  } catch(e) {
+    monnifyLoaded = false;
+    document.getElementById('monnify-loading').style.display = 'none';
+    document.getElementById('monnify-error-msg').textContent = e.message || 'Could not generate Monnify account. Try another tab.';
+    document.getElementById('monnify-error').style.display   = 'block';
+  }
+}
+
+  
 async function loadBachsCheckout() {
   document.getElementById('bachs-loading').style.display = 'block';
   document.getElementById('bachs-details').style.display = 'none';
@@ -971,13 +1051,16 @@ function copyAccountNumber(elementId) {
 // CHECK PAYMENT (manual)
 // ============================================
 async function checkPayment() {
-  const btns = ['btn-check-payment', 'btn-check-payment-pstk', 'btn-check-payment-bachs']
+  const btns = ['btn-check-payment', 'btn-check-payment-pstk', 'btn-check-payment-bachs', 'btn-check-payment-monnify']
     .map(function(id) { return document.getElementById(id); }).filter(Boolean);
   const setBtns = function(disabled, text) {
     btns.forEach(function(b) { b.disabled = disabled; b.textContent = text; });
   };
   const IDLE = '✅ I\'ve Paid — Check Now';
   setBtns(true, '⏳ Checking...');
+  if (activePaymentTab === 'monnify') {
+    try { await apiPost('/api/monnify-verify', { identifier_code: identifierCode }); } catch(e) {}
+  }
 
   try {
     const result = await apiGet(`/api/transaction-status?code=${encodeURIComponent(identifierCode)}`);
@@ -1385,10 +1468,12 @@ window.onload = async () => {
     const bachsOn = String(settings.bachs_enabled || 'off').trim().toLowerCase() === 'on';
     const flwOn   = (settings.flutterwave_enabled || 'on') !== 'off';
     const pstkOn  = (settings.paystack_enabled    || 'on') !== 'off';
+    const monnifyOn = String(settings.monnify_enabled || 'off').trim().toLowerCase() === 'on';
+    if (monnifyOn) document.getElementById('tab-btn-monnify').style.display = 'block';
     if (bachsOn) document.getElementById('tab-btn-bachs').style.display = 'block';
     if (!flwOn)  document.getElementById('tab-btn-flw').style.display   = 'none';
     if (!pstkOn) document.getElementById('tab-btn-pstk').style.display  = 'none';
-    window._defaultPayTab = bachsOn ? 'bachs' : (flwOn ? 'flw' : (pstkOn ? 'pstk' : 'flw'));
+    window._defaultPayTab = monnifyOn ? 'monnify' : bachsOn ? 'bachs' : (flwOn ? 'flw' : (pstkOn ? 'pstk' : 'flw'));
 
     initTutorial();
   } catch(e) {}
