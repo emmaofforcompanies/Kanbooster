@@ -910,7 +910,7 @@ async function loadDashboard() {
       : Object.entries(siteMap).sort((a,b) => b[1].revenue - a[1].revenue)
           .map(([s, d]) => `<tr><td>${s}</td><td>${d.count}</td><td style="color:var(--success)">₦${d.revenue.toLocaleString()}</td></tr>`).join('');
 
-    const funnelIcons = { 'Flutterwave': '🟠', 'Paystack': '💚', 'Bachs': '🔷', 'Unknown': '❓' };
+    const funnelIcons = { 'Flutterwave': '🟠', 'Paystack': '💚', 'Bachs': '🔷', 'Monnify': '🟣', 'Unknown': '❓' };
     const funnelTbody = document.getElementById('dash-funnel-body');
     funnelTbody.innerHTML = Object.entries(funnelMap).length === 0
       ? '<tr><td colspan="3" style="color:var(--text2); text-align:center;">No data in this period</td></tr>'
@@ -1350,6 +1350,7 @@ async function loadSettings() {
       flutterwave_enabled: 'Show Flutterwave tab to customers (on/off)',
       paystack_enabled: 'Show Paystack tab to customers (on/off)',
       bachs_enabled: 'Show Bachs tab to customers (on/off)',
+      monnify_enabled: 'Show Monnify tab to customers (on/off)',
     };
 
     el.innerHTML = `<div class="settings-grid">` + data.map(s => `
