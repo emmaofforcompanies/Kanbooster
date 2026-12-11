@@ -338,6 +338,10 @@
 
         <!-- Payment provider tabs -->
         <div style="display:flex; background:var(--surface2); border-radius:12px; padding:4px; margin-bottom:20px; gap:4px;">
+          <button id="tab-btn-pstk" onclick="switchPaymentTab('pstk')"
+            style="flex:1; padding:10px 6px; border-radius:9px; border:none; background:transparent; color:var(--text2); font-family:'Syne',sans-serif; font-size:0.78rem; font-weight:700; cursor:pointer; transition:all 0.2s; letter-spacing:0.3px;">
+            💚 Paystack
+          </button>
           <button id="tab-btn-monnify" onclick="switchPaymentTab('monnify')"
             style="display:none; flex:1; padding:10px 6px; border-radius:9px; border:none; background:transparent; color:var(--text2); font-family:'Syne',sans-serif; font-size:0.78rem; font-weight:700; cursor:pointer; transition:all 0.2s; letter-spacing:0.3px;">
             🟣 Monnify
@@ -350,10 +354,7 @@
             style="flex:1; padding:10px 6px; border-radius:9px; border:none; background:var(--surface); color:var(--accent); font-family:'Syne',sans-serif; font-size:0.78rem; font-weight:700; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,0.3); transition:all 0.2s; letter-spacing:0.3px;">
             🏦 Flutterwave
           </button>
-          <button id="tab-btn-pstk" onclick="switchPaymentTab('pstk')"
-            style="flex:1; padding:10px 6px; border-radius:9px; border:none; background:transparent; color:var(--text2); font-family:'Syne',sans-serif; font-size:0.78rem; font-weight:700; cursor:pointer; transition:all 0.2s; letter-spacing:0.3px;">
-            💚 Paystack
-          </button>
+
         </div>
 
 
@@ -1473,7 +1474,7 @@ window.onload = async () => {
     if (bachsOn) document.getElementById('tab-btn-bachs').style.display = 'block';
     if (!flwOn)  document.getElementById('tab-btn-flw').style.display   = 'none';
     if (!pstkOn) document.getElementById('tab-btn-pstk').style.display  = 'none';
-    window._defaultPayTab = monnifyOn ? 'monnify' : bachsOn ? 'bachs' : (flwOn ? 'flw' : (pstkOn ? 'pstk' : 'flw'));
+    window._defaultPayTab = pstkOn ? 'pstk' : monnifyOn ? 'monnify' : bachsOn ? 'bachs' : 'flw';
 
     initTutorial();
   } catch(e) {}
