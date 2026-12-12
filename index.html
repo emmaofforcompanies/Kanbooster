@@ -318,12 +318,25 @@
 
 <div id="page-2b" class="page">
   <div class="card">
-    <div class="card-title">🏠 Lodge Name</div>
-    <label>Enter your Lodge Name</label>
-    <input type="text" id="lodge-input" placeholder="e.g. Sunset Lodge">
-    <div style="margin:14px 0; font-size:0.82rem; color:var(--text2);">
-      Please enter your lodge name and read our
-      <a class="terms-link" href="#" target="_blank" rel="noopener" style="color:var(--accent); font-weight:700; text-decoration:underline;">Terms and Conditions</a>
+    <!-- Welcome message (shown when the lodge was picked from the dropdown) -->
+    <div id="welcome-box" style="display:none;">
+      <div class="card-title">👋 Welcome to KanBooster!</div>
+      <div style="font-size:0.9rem; color:var(--text); margin-bottom:6px;">Great to have you here<span id="welcome-lodge"></span>.</div>
+      <div style="margin:10px 0 14px; font-size:0.82rem; color:var(--text2);">
+        Since this is your first purchase, please read our
+        <a class="terms-link" href="#" target="_blank" rel="noopener" style="color:var(--accent); font-weight:700; text-decoration:underline;">Terms and Conditions</a>
+        before you continue.
+      </div>
+    </div>
+    <!-- Lodge name question (only when no lodge was picked from a dropdown) -->
+    <div id="lodge-ask">
+      <div class="card-title">🏠 Lodge Name</div>
+      <label>Enter your Lodge Name</label>
+      <input type="text" id="lodge-input" placeholder="e.g. Sunset Lodge">
+      <div style="margin:14px 0; font-size:0.82rem; color:var(--text2);">
+        Please enter your lodge name and read our
+        <a class="terms-link" href="#" target="_blank" rel="noopener" style="color:var(--accent); font-weight:700; text-decoration:underline;">Terms and Conditions</a>
+      </div>
     </div>
     <button class="btn btn-primary" onclick="submitLodgeName()">I agree to terms - Continue →</button>
     <button class="btn btn-secondary" onclick="goToPage2()">← Back</button>
@@ -942,11 +955,14 @@ async function goToPage3() {
     hideLoading();
 
     if (is_new) {
-      // New number: still show the terms page. If a lodge was picked from the dropdown, it is filled in and locked.
-      const lodgeBox = document.getElementById('lodge-input');
-      lodgeBox.value    = window._chosenLodge || '';
-      lodgeBox.readOnly = !!window._chosenLodge;
-      showPage('page-2b'); // ask for lodge name + agree to terms
+      // New number. Lodge picked from the dropdown -> welcome message + agree to terms.
+      // No lodge picked (old site name box) -> ask for the lodge name as before.
+      const picked = !!window._chosenLodge;
+      document.getElementById('lodge-input').value = window._chosenLodge || '';
+      document.getElementById('welcome-box').style.display = picked ? 'block' : 'none';
+      document.getElementById('lodge-ask').style.display   = picked ? 'none'  : 'block';
+      document.getElementById('welcome-lodge').textContent = picked ? ' at ' + window._chosenLodge : '';
+      showPage('page-2b');
       return;
     }
     await proceedToPayment();
