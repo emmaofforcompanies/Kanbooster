@@ -339,7 +339,7 @@
         <!-- Payment provider tabs -->
         <div style="display:flex; background:var(--surface2); border-radius:12px; padding:4px; margin-bottom:20px; gap:4px;">
           <button id="tab-btn-pstk" onclick="switchPaymentTab('pstk')"
-            style="flex:1; padding:10px 6px; border-radius:9px; border:none; background:transparent; color:var(--text2); font-family:'Syne',sans-serif; font-size:0.78rem; font-weight:700; cursor:pointer; transition:all 0.2s; letter-spacing:0.3px;">
+            style="display:none; flex:1; padding:10px 6px; border-radius:9px; border:none; background:transparent; color:var(--text2); font-family:'Syne',sans-serif; font-size:0.78rem; font-weight:700; cursor:pointer; transition:all 0.2s; letter-spacing:0.3px;">
             💚 Paystack
           </button>
           <button id="tab-btn-monnify" onclick="switchPaymentTab('monnify')"
@@ -351,7 +351,7 @@
             🔷 Bachs
           </button>
           <button id="tab-btn-flw" onclick="switchPaymentTab('flw')"
-            style="flex:1; padding:10px 6px; border-radius:9px; border:none; background:var(--surface); color:var(--accent); font-family:'Syne',sans-serif; font-size:0.78rem; font-weight:700; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,0.3); transition:all 0.2s; letter-spacing:0.3px;">
+            style="display:none; flex:1; padding:10px 6px; border-radius:9px; border:none; background:var(--surface); color:var(--accent); font-family:'Syne',sans-serif; font-size:0.78rem; font-weight:700; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,0.3); transition:all 0.2s; letter-spacing:0.3px;">
             🏦 Flutterwave
           </button>
 
@@ -674,7 +674,7 @@ function generateIdentifier() {
 // API HELPERS
 // ============================================
 async function apiGet(endpoint) {
-  const res = await fetch(API + endpoint);
+  const res = await fetch(API + endpoint, { cache: 'no-store' });
   if (!res.ok) throw new Error(await res.text());
   return res.json();
 }
@@ -870,6 +870,16 @@ async function submitLodgeName() {
 
 async function proceedToPayment() {
   showLoading('Setting up payment...');
+  if (!(await refreshSettings())) {
+    hideLoading();
+    alert('Could not load payment options. Please check your network and try again.');
+    return;
+  }
+  if (!window._defaultPayTab) {
+    hideLoading();
+    alert('Payments are temporarily unavailable. Please try again later.');
+    return;
+  }
   identifierCode = prefetchIdentifier || generateIdentifier();
   const result = await apiPost('/api/create-transaction', {
     phone: currentPhone, site_name: currentSite, product_id: selectedProduct.id,
@@ -884,14 +894,14 @@ async function proceedToPayment() {
   localStorage.setItem('kb_last_identifier', identifierCode);
   localStorage.setItem('kb_last_phone', currentPhone);
 
-  const bankAccountPromise = apiPost('/api/get-bank-account', {
+  const bankAccountPromise = window._flwOn ? apiPost('/api/get-bank-account', {
     identifier_code: identifierCode, phone: currentPhone, amount: selectedProduct.price,
-  });
+  }) : null;
   hideLoading();
   showPage('page-3');
   setStep(3);
-  switchPaymentTab(window._defaultPayTab || 'flw');
-  loadBankAccount(bankAccountPromise);
+  switchPaymentTab(window._defaultPayTab);
+  if (bankAccountPromise) loadBankAccount(bankAccountPromise);
 }
 
 // ============================================
@@ -1444,6 +1454,34 @@ function initTutorial() {
   }
 } 
 
+// Shows only the payment tabs that are switched on in Settings. Nothing is shown until settings have loaded.
+function applyPaymentSettings() {
+  const isOn  = function(v, dflt) { return String(v === undefined || v === null || v === '' ? dflt : v).trim().toLowerCase() === 'on'; };
+  const pstkOn    = isOn(settings.paystack_enabled,    'on');
+  const monnifyOn = isOn(settings.monnify_enabled,     'off');
+  const bachsOn   = isOn(settings.bachs_enabled,       'off');
+  const flwOn     = isOn(settings.flutterwave_enabled, 'on');
+  document.getElementById('tab-btn-pstk').style.display    = pstkOn    ? 'block' : 'none';
+  document.getElementById('tab-btn-monnify').style.display = monnifyOn ? 'block' : 'none';
+  document.getElementById('tab-btn-bachs').style.display   = bachsOn   ? 'block' : 'none';
+  document.getElementById('tab-btn-flw').style.display     = flwOn     ? 'block' : 'none';
+  window._flwOn = flwOn;
+  window._defaultPayTab = pstkOn ? 'pstk' : monnifyOn ? 'monnify' : bachsOn ? 'bachs' : flwOn ? 'flw' : '';
+}
+
+// Always fetch the latest settings (pages stay open for a long time)
+async function refreshSettings() {
+  try {
+    settings = await apiGet('/api/public-settings');
+    applyPaymentSettings();
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+  
+
+  
 // ============================================
 // INIT
 // ============================================
@@ -1466,15 +1504,7 @@ window.onload = async () => {
     }
 
     // Payment provider visibility
-    const bachsOn = String(settings.bachs_enabled || 'off').trim().toLowerCase() === 'on';
-    const flwOn   = (settings.flutterwave_enabled || 'on') !== 'off';
-    const pstkOn  = (settings.paystack_enabled    || 'on') !== 'off';
-    const monnifyOn = String(settings.monnify_enabled || 'off').trim().toLowerCase() === 'on';
-    if (monnifyOn) document.getElementById('tab-btn-monnify').style.display = 'block';
-    if (bachsOn) document.getElementById('tab-btn-bachs').style.display = 'block';
-    if (!flwOn)  document.getElementById('tab-btn-flw').style.display   = 'none';
-    if (!pstkOn) document.getElementById('tab-btn-pstk').style.display  = 'none';
-    window._defaultPayTab = pstkOn ? 'pstk' : monnifyOn ? 'monnify' : bachsOn ? 'bachs' : 'flw';
+    applyPaymentSettings();
 
     initTutorial();
   } catch(e) {}
