@@ -251,9 +251,11 @@
   <p>⚡ Note: Internet might be unstable during rain ⛈️</p>
   </div>
   <label>Site Name</label>
-  <select id="lodge-select" style="display:none;" onchange="onLodgePicked(this)">
-    <option value="">Select your lodge...</option>
-  </select>
+  <div id="lodge-combo" style="display:none;">
+    <input type="text" id="lodge-search" placeholder="🔍 Search your lodge..." autocomplete="off" autocorrect="off" spellcheck="false"
+      oninput="showLodges('main', true)" onfocus="showLodges('main', false)" onkeydown="lodgeEnter(event, 'main')">
+    <div id="lodge-list" style="display:none; max-height:220px; overflow-y:auto; background:var(--surface2); border:1px solid var(--border); border-radius:10px; margin:-6px 0 12px;"></div>
+  </div>
   <input type="text" id="site-select" placeholder="Enter your site name" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
   <div id="site-error" style="display:none; color:var(--danger); font-size:0.8rem; margin-top:-10px; margin-bottom:10px;"></div>
   <button class="btn btn-primary" onclick="onSiteSubmit()">Continue →</button>
@@ -603,9 +605,11 @@
         Make sure you're connected to KanBooster WiFi, then enter your site name and voucher code.
       </div>
       <label>Site Name</label>
-      <select id="balance-lodge-select" style="display:none;" onchange="onBalanceLodgePicked(this)">
-        <option value="">Select your lodge...</option>
-      </select>
+      <div id="balance-lodge-combo" style="display:none;">
+        <input type="text" id="balance-lodge-search" placeholder="🔍 Search your lodge..." autocomplete="off" autocorrect="off" spellcheck="false"
+          oninput="showLodges('balance', true)" onfocus="showLodges('balance', false)" onkeydown="lodgeEnter(event, 'balance')">
+        <div id="balance-lodge-list" style="display:none; max-height:220px; overflow-y:auto; background:var(--surface2); border:1px solid var(--border); border-radius:10px; margin:-6px 0 12px;"></div>
+      </div>
       <input type="text" id="balance-site-name" placeholder="Enter the site name you connected to" maxlength="50" autocomplete="off" autocorrect="off">
       <label>Voucher Code</label>
       <input type="text" id="balance-voucher-code" placeholder="Enter voucher code" maxlength="20" style="letter-spacing:1px;" autocomplete="off" autocorrect="off">
@@ -738,39 +742,86 @@ function toggleFaq(i) {
 
 
 // ============================================
-// LODGE DROPDOWNS (setting: site_lodges, e.g. site1:Sunset Lodge,site2:Hill Lodge)
-// Picking a lodge fills in the site name, so everything else works as before.
+// LODGE SEARCH DROPDOWNS (setting: site_lodges, e.g. site1:Sunset Lodge,site2:Hill Lodge)
+// Customers type to search, then tap their lodge. That fills in the site name,
+// so everything else works exactly as before.
 // ============================================
 let lodgeList = [];
+const lodgeCombos = {
+  main:    { combo: 'lodge-combo',         search: 'lodge-search',         list: 'lodge-list',         target: 'site-select' },
+  balance: { combo: 'balance-lodge-combo', search: 'balance-lodge-search', list: 'balance-lodge-list', target: 'balance-site-name' },
+};
 
-function onLodgePicked(sel) {
-  const l = lodgeList[parseInt(sel.value)];
-  document.getElementById('site-select').value = l ? l.site : '';
-  document.getElementById('lodge-select').value = '';
-  window._chosenLodge = null;
-  window._chosenLodge = l ? l.lodge : null;
+function lodgeMatches(key) {
+  const words = document.getElementById(lodgeCombos[key].search).value.toLowerCase().split(/\s+/).filter(Boolean);
+  return lodgeList.filter(function(l) {
+    const text = l.label.toLowerCase();
+    return words.every(function(w) { return text.indexOf(w) !== -1; });
+  });
 }
 
-function onBalanceLodgePicked(sel) {
-  const l = lodgeList[parseInt(sel.value)];
-  document.getElementById('balance-site-name').value = l ? l.site : '';
+// typed = true when the customer is typing (this cancels any earlier choice)
+function showLodges(key, typed) {
+  const c = lodgeCombos[key];
+  if (typed) {
+    document.getElementById(c.target).value = '';
+    if (key === 'main') window._chosenLodge = null;
+  }
+  const listEl = document.getElementById(c.list);
+  listEl.innerHTML = '';
+  const matches = lodgeMatches(key);
+  if (!matches.length) {
+    const none = document.createElement('div');
+    none.textContent = 'No lodge found';
+    none.style.cssText = 'padding:12px 14px; color:var(--text2); font-size:0.85rem;';
+    listEl.appendChild(none);
+  }
+  matches.forEach(function(l) {
+    const row = document.createElement('div');
+    row.textContent = l.label;
+    row.style.cssText = 'padding:12px 14px; cursor:pointer; font-size:0.9rem; border-bottom:1px solid var(--border);';
+    row.onclick = function() { pickLodge(key, l); };
+    listEl.appendChild(row);
+  });
+  listEl.style.display = 'block';
 }
+
+function pickLodge(key, l) {
+  const c = lodgeCombos[key];
+  document.getElementById(c.search).value = l.label;
+  document.getElementById(c.target).value = l.site;
+  if (key === 'main') {
+    window._chosenLodge = l.lodge;
+    document.getElementById('site-error').style.display = 'none';
+  }
+  document.getElementById(c.list).style.display = 'none';
+}
+
+// Enter picks the first match
+function lodgeEnter(e, key) {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const m = lodgeMatches(key);
+  if (m.length) pickLodge(key, m[0]);
+}
+
+// Tapping anywhere else closes the list
+document.addEventListener('click', function(e) {
+  Object.keys(lodgeCombos).forEach(function(k) {
+    const c = lodgeCombos[k];
+    const combo = document.getElementById(c.combo);
+    if (combo && !combo.contains(e.target)) document.getElementById(c.list).style.display = 'none';
+  });
+});
 
 async function loadLodges() {
   try {
     const r = await apiGet('/api/lodges');
     lodgeList = r.lodges || [];
     if (!lodgeList.length) return; // no lodges set up: keep the old site name boxes
-    [['lodge-select', 'site-select'], ['balance-lodge-select', 'balance-site-name']].forEach(function(pair) {
-      const sel = document.getElementById(pair[0]);
-      lodgeList.forEach(function(l, i) {
-        const o = document.createElement('option');
-        o.value = i;
-        o.textContent = l.label;
-        sel.appendChild(o);
-      });
-      sel.style.display = 'block';
-      document.getElementById(pair[1]).style.display = 'none';
+    Object.keys(lodgeCombos).forEach(function(k) {
+      document.getElementById(lodgeCombos[k].combo).style.display = 'block';
+      document.getElementById(lodgeCombos[k].target).style.display = 'none';
     });
     const t = document.querySelector('#site-input-card .card-title strong');
     if (t) t.textContent = '📍 Select Your Lodge';
@@ -782,7 +833,7 @@ async function onSiteSubmit() {
   const raw = document.getElementById('site-select').value.trim();
   const errEl = document.getElementById('site-error');
   if (!raw) {
-    errEl.textContent = document.getElementById('lodge-select').style.display === 'none' ? 'Please enter your site name.' : 'Please select your lodge.';
+    errEl.textContent = lodgeList.length === 0 ? 'Please enter your site name.' : 'Please pick your lodge from the list.'
     errEl.style.display = 'block';
     return;
   }
@@ -1450,6 +1501,8 @@ function resetBuy() {
   document.querySelectorAll('.product-card').forEach(c => c.classList.remove('selected'));
   document.getElementById('phone-input').value = '';
   document.getElementById('site-select').value = '';
+document.getElementById('lodge-search').value = '';
+window._chosenLodge = null;
 document.getElementById('site-error').style.display = 'none';
 document.getElementById('products-section').style.display = 'none';
 document.getElementById('site-input-card').style.display = 'block';
