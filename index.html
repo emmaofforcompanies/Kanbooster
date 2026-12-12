@@ -635,7 +635,7 @@
         Terms and Conditions
       </a>
     </div>
-    Powered by Afri EO Limited &nbsp;•&nbsp; Secure payments by Flutterwave & Paystack
+    Powered by Afri EO Limited &nbsp;•&nbsp; Secure payments by Flutterwave,Moniepoint,Bachs & Paystack
   </div>
 </div>
 
@@ -942,13 +942,11 @@ async function goToPage3() {
     hideLoading();
 
     if (is_new) {
-      if (window._chosenLodge) {
-        // Lodge already picked from the dropdown, so no need to ask again
-        await apiPost('/api/register-customer', { phone, site_name: currentSite, lodge_name: window._chosenLodge });
-        await proceedToPayment();
-      } else {
-        showPage('page-2b'); // ask for lodge name
-      }
+      // New number: still show the terms page. If a lodge was picked from the dropdown, it is filled in and locked.
+      const lodgeBox = document.getElementById('lodge-input');
+      lodgeBox.value    = window._chosenLodge || '';
+      lodgeBox.readOnly = !!window._chosenLodge;
+      showPage('page-2b'); // ask for lodge name + agree to terms
       return;
     }
     await proceedToPayment();
