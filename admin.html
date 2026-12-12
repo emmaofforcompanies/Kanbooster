@@ -1196,10 +1196,13 @@ async function loadSiteList() {
       sites.map(s => `<option value="${s}">${s}</option>`).join('');
     if (prev) sf.value = prev;
 
-    // Populate manual-site dropdown (Manual Deliver page)
+    // Populate manual-site dropdown (Manual Deliver page) with lodges: "Site: Lodge name"
     const ms = document.getElementById('manual-site');
-    ms.innerHTML = '<option value="">Select site...</option>' +
-      sites.map(s => `<option value="${s}">${s}</option>`).join('');
+    let lodgeOpts = [];
+    try { const r = await apiGet('/api/lodges'); lodgeOpts = r.lodges || []; } catch(e) {}
+    ms.innerHTML = '<option value="">Select lodge...</option>' + (lodgeOpts.length
+      ? lodgeOpts.map(l => `<option value="${l.site}">${l.label}</option>`).join('')
+      : sites.map(s => `<option value="${s}">${s}</option>`).join(''));
 
     // Populate site filter on New Customers page
     const nc = document.getElementById('nc-site');
@@ -1341,6 +1344,7 @@ async function loadSettings() {
       refund_link: 'Refund tutorial URL',
       flutterwave_link: 'Flutterwave payment link',
       site_names: 'Comma-separated valid site names',
+      site_lodges: 'Lodges shown in dropdowns, comma-separated: site1:Sunset Lodge,site1:Palm Lodge,site2:Hill Lodge',
       low_stock_threshold: 'Alert when stock falls to this number',
       auto_check_interval: 'Auto-checker interval (minutes)',
       review_link: 'Google review link for customers',
