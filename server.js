@@ -592,6 +592,12 @@ app.post('/api/get-bank-account', async (req, res) => {
       return res.status(400).json({ error: 'Missing required fields' });
     }
 
+    // Respect the on/off switch in Settings (missing row = on)
+    const { data: flwFlag } = await supabase.from('settings')
+      .select('setting_value').eq('setting_name', 'flutterwave_enabled').single();
+    if (flwFlag && String(flwFlag.setting_value).trim().toLowerCase() === 'off') {
+      return res.status(400).json({ error: 'Flutterwave is currently unavailable' });
+    }
     const https = require('https');
     const payload = JSON.stringify({
       tx_ref: identifierCode,
@@ -1703,6 +1709,7 @@ app.post('/api/retrieve-voucher', async (req, res) => {
 
 // Get settings (only safe public ones)
 app.get('/api/public-settings', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store'); // phones/proxies must never reuse old settings
   try {
     const SAFE_SETTINGS = ['support_phone', 'terms_link', 'tutorial_link', 'auto_check_interval', 'review_link', 'Max_no_id', 'flutterwave_enabled', 'paystack_enabled', 'bachs_enabled', 'monnify_enabled'];
     const { data } = await supabase.from('settings').select('*').in('setting_name', SAFE_SETTINGS);
