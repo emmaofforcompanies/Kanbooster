@@ -251,6 +251,9 @@
   <p>⚡ Note: Internet might be unstable during rain ⛈️</p>
   </div>
   <label>Site Name</label>
+  <select id="lodge-select" style="display:none;" onchange="onLodgePicked(this)">
+    <option value="">Select your lodge...</option>
+  </select>
   <input type="text" id="site-select" placeholder="Enter your site name" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false">
   <div id="site-error" style="display:none; color:var(--danger); font-size:0.8rem; margin-top:-10px; margin-bottom:10px;"></div>
   <button class="btn btn-primary" onclick="onSiteSubmit()">Continue →</button>
@@ -600,6 +603,9 @@
         Make sure you're connected to KanBooster WiFi, then enter your site name and voucher code.
       </div>
       <label>Site Name</label>
+      <select id="balance-lodge-select" style="display:none;" onchange="onBalanceLodgePicked(this)">
+        <option value="">Select your lodge...</option>
+      </select>
       <input type="text" id="balance-site-name" placeholder="Enter the site name you connected to" maxlength="50" autocomplete="off" autocorrect="off">
       <label>Voucher Code</label>
       <input type="text" id="balance-voucher-code" placeholder="Enter voucher code" maxlength="20" style="letter-spacing:1px;" autocomplete="off" autocorrect="off">
@@ -731,11 +737,52 @@ function toggleFaq(i) {
 // ============================================
 
 
+// ============================================
+// LODGE DROPDOWNS (setting: site_lodges, e.g. site1:Sunset Lodge,site2:Hill Lodge)
+// Picking a lodge fills in the site name, so everything else works as before.
+// ============================================
+let lodgeList = [];
+
+function onLodgePicked(sel) {
+  const l = lodgeList[parseInt(sel.value)];
+  document.getElementById('site-select').value = l ? l.site : '';
+  document.getElementById('lodge-select').value = '';
+  window._chosenLodge = null;
+  window._chosenLodge = l ? l.lodge : null;
+}
+
+function onBalanceLodgePicked(sel) {
+  const l = lodgeList[parseInt(sel.value)];
+  document.getElementById('balance-site-name').value = l ? l.site : '';
+}
+
+async function loadLodges() {
+  try {
+    const r = await apiGet('/api/lodges');
+    lodgeList = r.lodges || [];
+    if (!lodgeList.length) return; // no lodges set up: keep the old site name boxes
+    [['lodge-select', 'site-select'], ['balance-lodge-select', 'balance-site-name']].forEach(function(pair) {
+      const sel = document.getElementById(pair[0]);
+      lodgeList.forEach(function(l, i) {
+        const o = document.createElement('option');
+        o.value = i;
+        o.textContent = l.label;
+        sel.appendChild(o);
+      });
+      sel.style.display = 'block';
+      document.getElementById(pair[1]).style.display = 'none';
+    });
+    const t = document.querySelector('#site-input-card .card-title strong');
+    if (t) t.textContent = '📍 Select Your Lodge';
+  } catch (e) { /* keep the old site name boxes */ }
+}
+window.addEventListener('load', loadLodges);
+  
 async function onSiteSubmit() {
   const raw = document.getElementById('site-select').value.trim();
   const errEl = document.getElementById('site-error');
   if (!raw) {
-    errEl.textContent = 'Please enter your site name.';
+    errEl.textContent = document.getElementById('lodge-select').style.display === 'none' ? 'Please enter your site name.' : 'Please select your lodge.';
     errEl.style.display = 'block';
     return;
   }
@@ -844,7 +891,13 @@ async function goToPage3() {
     hideLoading();
 
     if (is_new) {
-      showPage('page-2b'); // ask for lodge name
+      if (window._chosenLodge) {
+        // Lodge already picked from the dropdown, so no need to ask again
+        await apiPost('/api/register-customer', { phone, site_name: currentSite, lodge_name: window._chosenLodge });
+        await proceedToPayment();
+      } else {
+        showPage('page-2b'); // ask for lodge name
+      }
       return;
     }
     await proceedToPayment();
