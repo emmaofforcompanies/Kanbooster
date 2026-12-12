@@ -345,6 +345,44 @@ app.post('/api/validate-site', async (req, res) => {
 }
 });
 
+
+// Lodge list for the dropdowns. Setting "site_lodges" looks like:
+//   site1:Sunset Lodge,site1:Palm Lodge,site2:Hill Lodge
+// Every lodge must point at a site that exists in "site_names".
+async function loadLodgeList() {
+  const { data: sitesRow } = await supabase.from('settings')
+    .select('setting_value').eq('setting_name', 'site_names').single();
+  const { data: lodgeRow } = await supabase.from('settings')
+    .select('setting_value').eq('setting_name', 'site_lodges').single();
+  if (!sitesRow || !lodgeRow || !lodgeRow.setting_value) return [];
+
+  const validSites = new Map(
+    sitesRow.setting_value.split(',').map(x => x.trim()).filter(Boolean)
+      .map(x => [x.toLowerCase().replace(/\s+/g, ''), x])
+  );
+  const out = [];
+  for (const entry of lodgeRow.setting_value.split(/[,\n]/)) {
+    const i = entry.indexOf(':');
+    if (i < 1) continue;
+    const site  = sanitizeString(entry.slice(0, i), 50);
+    const lodge = sanitizeString(entry.slice(i + 1), 100);
+    if (!site || !lodge) continue;
+    const real = validSites.get(site.toLowerCase().replace(/\s+/g, ''));
+    if (!real) continue; // ignore lodges that point at an unknown site
+    out.push({ site: real, lodge, label: real + ': ' + lodge });
+  }
+  return out;
+}
+
+app.get('/api/lodges', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    res.json({ lodges: await loadLodgeList() });
+  } catch (e) {
+    res.json({ lodges: [] }); // pages fall back to the old site name box
+  }
+});
+
 // Get list of valid site names
 app.get('/api/sites', async (req, res) => {
   try {
