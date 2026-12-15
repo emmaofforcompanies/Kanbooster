@@ -1002,6 +1002,7 @@ async function proceedToPayment() {
   const result = await apiPost('/api/create-transaction', {
     phone: currentPhone, site_name: currentSite, product_id: selectedProduct.id,
     identifier_code: identifierCode, device_id: deviceId,
+    lodge_name: window._chosenLodge || '',
   });
   selectedProduct.price = result.amount;
   selectedProduct.name  = result.product_name;
