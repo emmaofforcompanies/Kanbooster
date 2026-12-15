@@ -293,6 +293,7 @@
           No plans available right now. Please try again later.
         </div>
         <button class="btn btn-primary" id="btn-select-product" onclick="goToPage2()" disabled>Continue →</button>
+        <button class="btn btn-secondary" onclick="backToSitePick()">← Back / change lodge</button>
       </div>
     
       </div>
@@ -881,6 +882,19 @@ loadProducts(raw.replace(/\s+/g, ''));
     errEl.style.display = 'block';
   }
 }
+
+function backToSitePick() {
+  selectedProduct = null;
+  currentSite = null;
+  document.querySelectorAll('.product-card').forEach(c => c.classList.remove('selected'));
+  document.getElementById('products-section').style.display = 'none';
+  document.getElementById('site-input-card').style.display = 'block';
+  document.getElementById('how-it-works-card').style.display = 'block';
+  document.getElementById('faq-card').style.display = 'block';
+  document.getElementById('site-error').style.display = 'none';
+  goToPage1();
+}
+
 async function loadProducts(siteName) {
   try {
     document.getElementById('products-loading').style.display = 'block';
