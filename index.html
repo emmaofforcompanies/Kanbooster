@@ -892,6 +892,13 @@ function backToSitePick() {
   document.getElementById('how-it-works-card').style.display = 'block';
   document.getElementById('faq-card').style.display = 'block';
   document.getElementById('site-error').style.display = 'none';
+  // empty the lodge choice so the customer must pick again
+  document.getElementById('lodge-search').value = '';
+  document.getElementById('site-select').value = '';
+  document.getElementById('lodge-list').style.display = 'none';
+  window._chosenLodge = null;
+  goToPage1();
+}
   goToPage1();
 }
 
