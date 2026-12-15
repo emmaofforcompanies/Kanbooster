@@ -544,6 +544,7 @@ app.post('/api/create-transaction', purchaseLimiter, async (req, res) => {
     const siteName = sanitizeString(req.body.site_name || '', 50).replace(/\s+/g, '').toLowerCase();
     const productId = parseInt(req.body.product_id);
     const identifierCode = sanitizeString(req.body.identifier_code || '', 30);
+    const lodgeAsked = sanitizeString(req.body.lodge_name || '', 100);
 
     // Validate inputs
     if (!isValidPhone(phone)) return res.status(400).json({ error: 'Invalid phone number' });
@@ -584,6 +585,23 @@ const product = { name: spProduct.name, price: finalPrice };
       .from('web_transactions').select('id').eq('payment_code', identifierCode).single();
     if (existing) return res.status(400).json({ error: 'Identifier already used' });
 
+
+    // Lodge for THIS purchase: the one picked in the dropdown (it must really belong to this site),
+    // otherwise the lodge the customer was registered with.
+    let lodgeName = '';
+    try {
+      if (lodgeAsked) {
+        const lodges = await loadLodgeList();
+        const hit = lodges.find(l => l.lodge === lodgeAsked && l.site.toLowerCase().replace(/\s+/g, '') === siteName);
+        if (hit) lodgeName = hit.lodge;
+      }
+      if (!lodgeName) {
+        const { data: reg } = await supabase.from('customer_register')
+          .select('lodge_name').eq('phone', phone).single();
+        if (reg && reg.lodge_name) lodgeName = reg.lodge_name;
+      }
+    } catch (e) { /* the lodge is optional; never block a purchase because of it */ }
+    
     // Insert transaction
     const { data, error } = await supabase.from('web_transactions').insert({
       timestamp: new Date().toISOString(),
@@ -592,6 +610,7 @@ const product = { name: spProduct.name, price: finalPrice };
       payment_code: identifierCode,
       status: 'pending',
       site_name: siteName,
+      lodge_name: lodgeName,
       voucher_code: '',
       sent: 'undelivered',
       check_count: 0,
@@ -1846,20 +1865,12 @@ app.get('/api/admin/transactions', verifyAdmin, async (req, res) => {
     const { from, to, status, search, site, lodge, page = 1 } = req.query;
     const pageSize = 50;
 
-    let phoneFilter = null;
-    if (lodge) {
-      const { data: lodgeMatches } = await supabase
-        .from('customer_register').select('phone').ilike('lodge_name', `%${lodge}%`);
-      phoneFilter = (lodgeMatches || []).map(r => r.phone);
-      if (phoneFilter.length === 0) return res.json({ data: [], count: 0 });
-    }
-
     let query = supabase.from('web_transactions').select('*', { count: 'exact' });
     if (from) query = query.gte('timestamp', from + 'T00:00:00');
     if (to) query = query.lte('timestamp', to + 'T23:59:59');
     if (status) query = query.eq('status', status);
     if (site) query = query.ilike('site_name', site.replace(/\s+/g, ''));
-    if (phoneFilter) query = query.in('phone', phoneFilter);
+    if (lodge) query = query.ilike('lodge_name', '%' + sanitizeString(lodge, 100) + '%');
     if (search) query = query.or(`phone.ilike.%${search}%,payment_code.ilike.%${search}%,voucher_code.ilike.%${search}%`);
     query = query.order('timestamp', { ascending: false })
       .range((page - 1) * pageSize, page * pageSize - 1);
@@ -1873,7 +1884,7 @@ app.get('/api/admin/transactions', verifyAdmin, async (req, res) => {
         .from('customer_register').select('phone, lodge_name').in('phone', phones);
       (regs || []).forEach(r => { lodgeMap[r.phone] = r.lodge_name; });
     }
-    const enriched = (data || []).map(t => ({ ...t, lodge_name: lodgeMap[t.phone] || '' }));
+    const enriched = (data || []).map(t => ({ ...t, lodge_name: t.lodge_name || lodgeMap[t.phone] || '' }));
 
     res.json({ data: enriched, count });
   } catch(e) {
@@ -1888,7 +1899,7 @@ app.get('/api/admin/stats', verifyAdmin, async (req, res) => {
     let batchFrom = 0;
     const batchSize = 1000;
     while (true) {
-      let query = supabase.from('web_transactions').select('status, amount, site_name, phone, payment_provider')
+      let query = supabase.from('web_transactions').select('status, amount, site_name, lodge_name, phone, payment_provider')
         .range(batchFrom, batchFrom + batchSize - 1);
       if (from) query = query.gte('timestamp', from + 'T00:00:00');
       if (to) query = query.lte('timestamp', to + 'T23:59:59');
@@ -1907,7 +1918,7 @@ app.get('/api/admin/stats', verifyAdmin, async (req, res) => {
         .from('customer_register').select('phone, lodge_name').in('phone', phones);
       (regs || []).forEach(r => { lodgeMap[r.phone] = r.lodge_name; });
     }
-    const enriched = (data || []).map(t => ({ ...t, lodge_name: lodgeMap[t.phone] || '' }));
+    const enriched = (data || []).map(t => ({ ...t, lodge_name: t.lodge_name || lodgeMap[t.phone] || '' }));
 
     res.json({ data: enriched });
   } catch(e) {
