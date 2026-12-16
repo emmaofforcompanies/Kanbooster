@@ -426,11 +426,36 @@
             <span class="flicker">Preparing secure payment page...</span>
           </div>
           <div id="bachs-details" style="display:none;">
-            <div class="alert alert-info" style="margin-bottom:14px;">
-              Tap the button below to pay by bank transfer on the secure Bachs page. Come back here afterwards and tap "I've Paid".
+            <div style="background:var(--surface2); border:1px solid var(--border); border-radius:12px; padding:14px; margin-bottom:12px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <span style="font-size:0.75rem; color:var(--text2); text-transform:uppercase;">Bank</span>
+                <span id="bachs-bank-name" style="font-weight:600; color:var(--text);"></span>
+              </div>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <span style="font-size:0.75rem; color:var(--text2); text-transform:uppercase;">Account No.</span>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span id="bachs-account-number" style="font-family:'JetBrains Mono',monospace; font-size:1.1rem; color:var(--accent); font-weight:700; letter-spacing:2px;"></span>
+                  <button onclick="copyAccountNumber('bachs-account-number')" style="background:var(--border); border:none; border-radius:6px; color:var(--text); padding:4px 8px; cursor:pointer; font-size:0.75rem;">Copy</button>
+                </div>
+              </div>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <span style="font-size:0.75rem; color:var(--text2); text-transform:uppercase;">Account Name</span>
+                <span id="bachs-account-name" style="color:var(--text); font-size:0.85rem;"></span>
+              </div>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <span style="font-size:0.75rem; color:var(--text2); text-transform:uppercase;">Amount</span>
+                <span id="bachs-amount" style="color:var(--success); font-weight:700;"></span>
+              </div>
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-size:0.75rem; color:var(--text2); text-transform:uppercase;">Expires</span>
+                <span id="bachs-expiry" style="color:var(--warning); font-size:0.85rem;"></span>
+              </div>
             </div>
-            <a id="bachs-pay-link" class="btn btn-primary" target="_blank" rel="noopener" href="#" style="display:block; text-align:center; text-decoration:none; margin-bottom:12px;">Pay with Bachs →</a>
+            <div class="alert alert-info" style="font-size:0.8rem; margin-bottom:12px;">
+              ⚠️ Transfer the <strong>exact amount</strong> shown. Click "I've Paid — Check Now" to get voucher.
+            </div>
             <button class="btn btn-success" onclick="checkPayment()" id="btn-check-payment-bachs">✅ I've Paid — Check Now</button>
+          </div>
           </div>
           <div id="bachs-error" style="display:none;">
             <div class="alert alert-danger" id="bachs-error-msg"></div>
@@ -1107,13 +1132,13 @@ async function loadBachsCheckout() {
   document.getElementById('bachs-error').style.display   = 'none';
   try {
     const result = await apiPost('/api/get-bachs-checkout', { identifier_code: identifierCode });
-    if (!result.checkout_url || String(result.checkout_url).indexOf('https://') !== 0) {
-      throw new Error('Could not prepare Bachs payment. Try another tab.');
-    }
-    const link = document.getElementById('bachs-pay-link');
-    link.href = result.checkout_url;
-    const price = parseFloat(selectedProduct.price);
-    link.textContent = 'Pay ₦' + price.toLocaleString('en-NG', {minimumFractionDigits:2, maximumFractionDigits:2}) + ' with Bachs →';
+    if (!result.account_number) throw new Error('Could not prepare Bachs payment. Try another tab.');
+    document.getElementById('bachs-bank-name').textContent      = result.bank_name;
+    document.getElementById('bachs-account-number').textContent = result.account_number;
+    document.getElementById('bachs-account-name').textContent   = result.account_name;
+    document.getElementById('bachs-amount').textContent = '₦' + parseFloat(result.amount).toLocaleString('en-NG', {minimumFractionDigits:2, maximumFractionDigits:2});
+    document.getElementById('bachs-expiry').textContent = result.expires_at
+      ? new Date(result.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '30 minutes';
     document.getElementById('bachs-loading').style.display = 'none';
     document.getElementById('bachs-details').style.display = 'block';
   } catch(e) {
