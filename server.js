@@ -778,7 +778,7 @@ app.post('/api/get-bachs-checkout', async (req, res) => {
       payment_method_types: ['NGN_BANK_TRANSFER'],
       expires_in_minutes: 30,
     }, `checkout-${identifierCode}`);
-    const sessionId = created.body && created.body.id;
+    const sessionId = created.body && (created.body.checkout_id || created.body.id);
     if (!sessionId) {
       console.error('Bachs create error:', created.status, JSON.stringify(created.body));
       return res.status(400).json({ error: 'Could not create Bachs account. Try another tab.' });
