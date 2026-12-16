@@ -717,6 +717,8 @@ res.json({
 // ============================================
 
 // Customer taps "Bachs" tab -> we create a Bachs payment page and hand back its link
+// remembers each purchase's Bachs account so reopening the tab doesn't create a second one
+const bachsAccountCache = new Map();
 app.post('/api/get-bachs-checkout', async (req, res) => {
   try {
     const https = require('https');
@@ -741,30 +743,18 @@ app.post('/api/get-bachs-checkout', async (req, res) => {
       return res.status(400).json({ error: 'This transaction can no longer be paid' });
     }
 
-    const siteUrl = process.env.SITE_URL || 'https://kanbooster.website/';
-    const payload = JSON.stringify({
-      pricing: { currency: 'NGN', amount: Number(txn.amount).toFixed(2) },
-      reference: identifierCode,
-      metadata: { identifier: identifierCode },
-      success_url: siteUrl,
-      cancel_url: siteUrl,
-      payment_method_types: ['NGN_BANK_TRANSFER'],
-      expires_in_minutes: 30,
-    });
+    // Same purchase opened twice (tab switch, reload): reuse the account we already have
+    if (bachsAccountCache.has(identifierCode)) {
+      return res.json({ success: true, ...bachsAccountCache.get(identifierCode) });
+    }
 
     const host = secretKey.startsWith('sk_live_') ? 'api.bachs.io' : 'sandbox-api.bachs.io';
-    const result = await new Promise((resolve, reject) => {
-      const r = https.request({
-        hostname: host,
-        path: '/v1/checkout-sessions',
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${secretKey}`,
-          'Content-Type': 'application/json',
-          'Content-Length': Buffer.byteLength(payload),
-          'Idempotency-Key': `checkout-${identifierCode}`,
-        },
-      }, (response) => {
+    const bachsCall = (method, apiPath, bodyObj, idemKey) => new Promise((resolve, reject) => {
+      const payload = bodyObj ? JSON.stringify(bodyObj) : null;
+      const headers = { 'Authorization': `Bearer ${secretKey}`, 'Content-Type': 'application/json' };
+      if (payload) headers['Content-Length'] = Buffer.byteLength(payload);
+      if (idemKey) headers['Idempotency-Key'] = idemKey;
+      const r = https.request({ hostname: host, path: apiPath, method, headers }, (response) => {
         let d = '';
         response.on('data', c => d += c);
         response.on('end', () => {
@@ -774,16 +764,45 @@ app.post('/api/get-bachs-checkout', async (req, res) => {
       });
       r.setTimeout(15000, () => r.destroy(new Error('Bachs request timed out')));
       r.on('error', reject);
-      r.write(payload);
+      if (payload) r.write(payload);
       r.end();
     });
 
-    if (!result.body || !result.body.checkout_url) {
-      console.error('Bachs checkout error:', result.status, JSON.stringify(result.body));
-      return res.status(400).json({ error: (result.body && (result.body.detail || result.body.message)) || 'Could not create Bachs payment page' });
+    // 1) create the session (custom mode = we show the account ourselves)
+    const created = await bachsCall('POST', '/v1/checkout-sessions', {
+      ui_mode: 'custom',
+      pricing: { currency: 'NGN', amount: Number(txn.amount).toFixed(2) },
+      reference: identifierCode,
+      customer: { email: identifierCode.toLowerCase() + '@kanbooster.website', name: 'KanBooster Customer' },
+      metadata: { identifier: identifierCode },
+      payment_method_types: ['NGN_BANK_TRANSFER'],
+      expires_in_minutes: 30,
+    }, `checkout-${identifierCode}`);
+    const sessionId = created.body && created.body.id;
+    if (!sessionId) {
+      console.error('Bachs create error:', created.status, JSON.stringify(created.body));
+      return res.status(400).json({ error: 'Could not create Bachs account. Try another tab.' });
     }
 
-    res.json({ success: true, checkout_url: result.body.checkout_url });
+    // 2) confirm with bank transfer -> Bachs returns the account to pay into
+    const confirmed = await bachsCall('POST', `/v1/checkout-sessions/${encodeURIComponent(sessionId)}/confirm`,
+      { payment_method: 'NGN_BANK_TRANSFER', currency: 'NGN' }, `confirm-${identifierCode}`);
+    const ns = confirmed.body && confirmed.body.next_step;
+    const acct = ns && ns.bank_account;
+    if (!acct || !acct.account_number) {
+      console.error('Bachs confirm error:', confirmed.status, JSON.stringify(confirmed.body));
+      return res.status(400).json({ error: 'Could not get Bachs account. Try another tab.' });
+    }
+
+    const out = {
+      bank_name: acct.bank_name,
+      account_number: acct.account_number,
+      account_name: acct.account_name,
+      amount: Number(txn.amount),
+      expires_at: acct.expires_at || null,
+    };
+    bachsAccountCache.set(identifierCode, out);
+    res.json({ success: true, ...out });
   } catch (e) {
     console.error('get-bachs-checkout error:', e);
     res.status(500).json({ error: 'Could not start Bachs payment' });
