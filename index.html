@@ -543,7 +543,7 @@
             <div class="alert alert-danger" id="pstk-bank-error-msg"></div>
           </div>
         </div>
-
+        <button class="btn btn-ghost" id="try-another-bank" onclick="tryAnotherBank()" style="display:none; margin-top:12px;">🔄 Try another bank</button>
         <button class="btn btn-secondary" onclick="goToPage2()" style="margin-top:16px;">← Back</button>
         <div style="margin-top:12px; font-size:0.78rem; color:var(--text2); text-align:center;">
           Need help? Call/Msg <strong id="support-phone-display"></strong>
@@ -1096,6 +1096,15 @@ function switchPaymentTab(tab) {
   if (tab === 'pstk' && !pstkLoaded) { pstkLoaded = true; loadPaystackBankAccount(); }
   if (tab === 'monnify' && !monnifyLoaded) { monnifyLoaded = true; loadMonnifyAccount(); }
   if (tab === 'bachs' && !bachsLoaded) { bachsLoaded = true; loadBachsCheckout(); }
+  const nextBtn = document.getElementById('try-another-bank');
+  if (nextBtn) nextBtn.style.display = (window._payOrder && window._payOrder.length > 1) ? 'block' : 'none';
+}
+
+function tryAnotherBank() {
+  const list = window._payOrder || [];
+  if (list.length < 2) return;
+  const i = list.indexOf(activePaymentTab);
+  switchPaymentTab(list[(i + 1) % list.length]);
 }
 
 
@@ -1641,6 +1650,7 @@ function applyPaymentSettings() {
   const row = document.getElementById('tab-btn-pstk').parentNode;
   keys.forEach(function(k) { row.appendChild(document.getElementById('tab-btn-' + k)); });
   window._defaultPayTab = keys.find(function(k) { return on[k]; }) || '';
+  window._payOrder = keys.filter(function(k) { return on[k]; });
 }
 
 // Always fetch the latest settings (pages stay open for a long time)
