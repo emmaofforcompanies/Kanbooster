@@ -1179,8 +1179,6 @@ async function loadBankAccount(bankAccountPromise) {
     document.getElementById('bank-loading').style.display = 'none';
     document.getElementById('bank-details').style.display = 'block';
 
-    // Auto switch to Paystack if FLW is disabled
-    if (window._defaultPayTab === 'pstk') switchPaymentTab('pstk');
 
   } catch(e) {
     document.getElementById('bank-loading').style.display    = 'none';
