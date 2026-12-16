@@ -1787,7 +1787,7 @@ app.post('/api/retrieve-voucher', async (req, res) => {
 app.get('/api/public-settings', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store'); // phones/proxies must never reuse old settings
   try {
-    const SAFE_SETTINGS = ['support_phone', 'terms_link', 'tutorial_link', 'auto_check_interval', 'review_link', 'Max_no_id', 'flutterwave_enabled', 'paystack_enabled', 'bachs_enabled', 'monnify_enabled'];
+    const SAFE_SETTINGS = ['support_phone', 'terms_link', 'tutorial_link', 'auto_check_interval', 'review_link', 'Max_no_id', 'flutterwave_enabled', 'paystack_enabled', 'bachs_enabled', 'monnify_enabled', 'paystack_order', 'monnify_order', 'bachs_order', 'flutterwave_order'];
     const { data } = await supabase.from('settings').select('*').in('setting_name', SAFE_SETTINGS);
     const result = {};
     if (data) data.forEach(s => { result[s.setting_name] = s.setting_value; });
