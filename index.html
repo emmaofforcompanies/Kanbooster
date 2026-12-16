@@ -1629,7 +1629,18 @@ function applyPaymentSettings() {
   document.getElementById('tab-btn-bachs').style.display   = bachsOn   ? 'block' : 'none';
   document.getElementById('tab-btn-flw').style.display     = flwOn     ? 'block' : 'none';
   window._flwOn = flwOn;
-  window._defaultPayTab = pstkOn ? 'pstk' : monnifyOn ? 'monnify' : bachsOn ? 'bachs' : flwOn ? 'flw' : '';
+  // Order comes from Settings (paystack_order, monnify_order, bachs_order, flutterwave_order: 1 = first)
+  const order = {
+    pstk:    parseInt(settings.paystack_order)    || 1,
+    monnify: parseInt(settings.monnify_order)     || 2,
+    bachs:   parseInt(settings.bachs_order)       || 3,
+    flw:     parseInt(settings.flutterwave_order) || 4,
+  };
+  const on = { pstk: pstkOn, monnify: monnifyOn, bachs: bachsOn, flw: flwOn };
+  const keys = Object.keys(order).sort(function(a, b) { return order[a] - order[b]; });
+  const row = document.getElementById('tab-btn-pstk').parentNode;
+  keys.forEach(function(k) { row.appendChild(document.getElementById('tab-btn-' + k)); });
+  window._defaultPayTab = keys.find(function(k) { return on[k]; }) || '';
 }
 
 // Always fetch the latest settings (pages stay open for a long time)
