@@ -911,7 +911,7 @@ app.post('/api/bachs-webhook', async (req, res) => {
 const MONNIFY_BASE = (process.env.MONNIFY_BASE_URL || 'https://api.monnify.com').replace(/\/+$/, '');
 let monnifyTokenCache = { token: null, expires: 0 };
 
-function monnifyCall(method, pathAndQuery, bodyObj, token, basicAuth) {
+function monnifyCallOnce(method, pathAndQuery, bodyObj, token, basicAuth) {
   const https = require('https');
   const u = new URL(MONNIFY_BASE + pathAndQuery);
   const payload = bodyObj ? JSON.stringify(bodyObj) : null;
@@ -943,7 +943,8 @@ async function getMonnifyToken() {
   const r = await monnifyCall('POST', '/api/v1/auth/login', null, null, basic);
   const token = r.body && r.body.responseBody && r.body.responseBody.accessToken;
   if (!token) throw new Error('Monnify login failed');
-  monnifyTokenCache = { token, expires: Date.now() + 50 * 60 * 1000 }; // token lasts 1 hour
+  const life = parseInt(r.body.responseBody.expiresIn, 10) || 600;
+  monnifyTokenCache = { token, expires: Date.now() + Math.max(life - 60, 30) * 1000 };
   return token;
 }
 
@@ -971,6 +972,29 @@ app.post('/api/get-monnify-account', async (req, res) => {
 
     const token = await getMonnifyToken();
 
+// Same as monnifyCall, but if Monnify says the token expired, get a fresh one and try once more
+async function monnifyCall(method, pathAndQuery, bodyObj, token, basicAuth) {
+  const r = await monnifyCallOnce(method, pathAndQuery, bodyObj, token, basicAuth);
+  if (r.status === 401 && token && !basicAuth) {
+    monnifyTokenCache = { token: null, expires: 0 };
+    const fresh = await getMonnifyToken();
+    return monnifyCallOnce(method, pathAndQuery, bodyObj, fresh, null);
+  }
+  return r;
+}
+
+async function checkMonnifyPaid(txn) {
+  try {
+    const token = await getMonnifyToken();
+    const q = await monnifyCall('GET', '/api/v2/merchant/transactions/query?paymentReference=' + encodeURIComponent(txn.payment_code), null, token);
+    const m = q.body && q.body.responseBody;
+    if (m && String(m.paymentStatus).toUpperCase() === 'PAID' && parseFloat(m.amountPaid) >= parseFloat(txn.amount) - 0.01) {
+      return String(m.transactionReference || 'MNFY');
+    }
+  } catch (e) { console.error('Monnify check error:', e.message); }
+  return null;
+}
+    
     // 1) Start the transaction (our identifier is the payment reference)
     let ref = null;
     const init = await monnifyCall('POST', '/api/v1/merchant/transactions/init-transaction', {
@@ -1629,7 +1653,10 @@ app.post('/api/retrieve-voucher', async (req, res) => {
             console.error('retrieve: Paystack check error:', e.message);
           }
         }
-
+        if (!paid && process.env.MONNIFY_API_KEY) {
+          const mn = await checkMonnifyPaid(txn);
+          if (mn) { paid = true; provider = 'Monnify'; ref = mn; }
+        }
         if (paid) {
           const voucherCode = await assignVoucher(txn.product_id, txn.site_name);
           if (voucherCode) {
@@ -2218,7 +2245,10 @@ app.post('/api/admin/poll-payments', verifyAdmin, async (req, res) => {
       } catch(e) {
         console.error('admin poll: FLW check error:', e.message);
       }
-
+      if (!paid && process.env.MONNIFY_API_KEY) {
+        const mn = await checkMonnifyPaid(txn);
+        if (mn) { paid = true; provider = 'Monnify'; ref = mn; }
+      }
       if (!paid) {
         try {
           const pstkVerify = await new Promise((resolve, reject) => {
@@ -2361,4 +2391,7 @@ app.listen(PORT, () => {
   console.log(`✅ KanBooster server running on port ${PORT}`);
   console.log(`🌐 Site: http://localhost:${PORT}`);
   console.log(`🔐 Admin: http://localhost:${PORT}/admin`);
+  // Any purchase left half-way ('verifying') by a restart or crash goes back to pending so it can be re-checked
+  supabase.from('web_transactions').update({ status: 'pending' }).eq('status', 'verifying')
+    .then(() => console.log('Reset stuck verifying purchases'), e => console.error('verifying reset error:', e.message));
 });
