@@ -1724,7 +1724,6 @@ app.post('/api/admin/login', loginLimiter, async (req, res) => {
       return res.status(400).json({ error: 'Missing credentials' });
     }
 
-    console.log(`Login attempt — username: "${username}" password length: ${password.length}`);
 
     // Fetch by username only, then check password manually (case insensitive username)
     const { data: users } = await supabase
