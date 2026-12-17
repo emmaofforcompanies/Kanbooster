@@ -806,6 +806,9 @@ app.post('/api/get-bachs-checkout', async (req, res) => {
       amount: Number(txn.amount),
       expires_at: acct.expires_at || null,
     };
+    // remember which Bachs session belongs to this purchase, so retrieve / admin poll can check it later
+    await supabase.from('web_transactions').update({ flw_ref: 'BACHS:' + sessionId })
+      .eq('payment_code', identifierCode).in('status', ['pending', 'confirmed']);
     bachsAccountCache.set(identifierCode, out);
     res.json({ success: true, ...out });
   } catch (e) {
@@ -902,6 +905,26 @@ app.post('/api/bachs-webhook', async (req, res) => {
     if (!res.headersSent) res.status(500).end(); // non-200 makes Bachs retry
   }
 });
+
+// Asks Bachs whether this purchase's session was paid (used by retrieve-voucher and admin poll)
+async function checkBachsPaid(txn) {
+  try {
+    const key = process.env.BACHS_SECRET_KEY;
+    const ref = String(txn.flw_ref || '');
+    if (!key || !ref.startsWith('BACHS:')) return null;
+    const host = key.startsWith('sk_live_') ? 'api.bachs.io' : 'sandbox-api.bachs.io';
+    const r = await fetch('https://' + host + '/v1/checkout-sessions/' + encodeURIComponent(ref.slice(6)), {
+      headers: { Authorization: 'Bearer ' + key },
+    });
+    if (!r.ok) return null;
+    const s = await r.json();
+    const ch = s && s.charge;
+    if (!ch || String(ch.reference || s.reference) !== txn.payment_code) return null;
+    if (ch.currency !== 'NGN') return null;
+    if (parseFloat(ch.amount_paid) >= parseFloat(txn.amount) - 0.01) return String(ch.payment_id || 'BACHS');
+  } catch (e) { console.error('Bachs check error:', e.message); }
+  return null;
+}
 
 
 // ============================================
@@ -1659,6 +1682,11 @@ app.post('/api/retrieve-voucher', async (req, res) => {
           const mn = await checkMonnifyPaid(txn);
           if (mn) { paid = true; provider = 'Monnify'; ref = mn; }
         }
+        if (!paid) {
+          const bc = await checkBachsPaid(txn);
+          if (bc) { paid = true; provider = 'Bachs'; ref = bc; }
+        }
+        
         if (paid) {
           const voucherCode = await assignVoucher(txn.product_id, txn.site_name);
           if (voucherCode) {
@@ -2251,6 +2279,11 @@ app.post('/api/admin/poll-payments', verifyAdmin, async (req, res) => {
         const mn = await checkMonnifyPaid(txn);
         if (mn) { paid = true; provider = 'Monnify'; ref = mn; }
       }
+      if (!paid) {
+        const bc = await checkBachsPaid(txn);
+        if (bc) { paid = true; provider = 'Bachs'; ref = bc; }
+      }
+      
       if (!paid) {
         try {
           const pstkVerify = await new Promise((resolve, reject) => {
