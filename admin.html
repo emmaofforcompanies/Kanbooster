@@ -247,8 +247,8 @@
         <div class="card">
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Date</th><th>Phone</th><th>Amount</th><th>Site</th><th>Lodge</th><th>Status</th><th>Voucher</th><th>Source</th></tr></thead>
-<tbody id="txn-body"><tr><td colspan="8" ...>Set filters and click Search</td></tr></tbody>
+              <thead><tr><th>Date</th><th>Phone</th><th>Amount</th><th>Site</th><th>Lodge</th><th>Status</th><th>Method</th><th>Voucher</th><th>Source</th></tr></thead>
+<tbody id="txn-body"><tr><td colspan="9" ...>Set filters and click Search</td></tr></tbody>
             </table>
           </div>
           <div class="pagination" id="txn-pagination"></div>
@@ -946,7 +946,7 @@ async function loadTransactions(page = 1) {
   const lodge = document.getElementById('txn-lodge').value.trim();
   const search = document.getElementById('txn-search').value.trim();
   const tbody = document.getElementById('txn-body');
-  tbody.innerHTML = '<tr><td colspan="8" style="color:var(--text2); text-align:center;"><span class="spinner"></span></td></tr>';
+  tbody.innerHTML = '<tr><td colspan="9" style="color:var(--text2); text-align:center;"><span class="spinner"></span></td></tr>';
 
   try {
     let url = `/api/admin/transactions?page=${page}`;
@@ -959,7 +959,7 @@ async function loadTransactions(page = 1) {
 
     const { data, count } = await apiGet(url);
     if (!data || data.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="8" style="color:var(--text2); text-align:center;">No transactions found</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" style="color:var(--text2); text-align:center;">No transactions found</td></tr>';
       document.getElementById('txn-pagination').innerHTML = '';
       return;
     }
@@ -979,6 +979,7 @@ async function loadTransactions(page = 1) {
         <td style="font-size:0.78rem;">${t.site_name || 'N/A'}</td>
         <td style="font-size:0.78rem;">${t.lodge_name || '—'}</td>
         <td>${statusToBadge(t.status)}</td>
+        <td style="font-size:0.78rem;">${t.payment_provider || '—'}</td>
         <td>${voucher}</td>
         <td>${source}</td>
       </tr>`;
@@ -990,7 +991,7 @@ async function loadTransactions(page = 1) {
     const totalPages = Math.ceil((count||0) / PAGE_SIZE);
     renderPagination('txn-pagination', page, totalPages, 'loadTransactions');
   } catch(e) {
-    tbody.innerHTML = `<tr><td colspan="8" style="color:var(--danger);">Error: ${e.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" style="color:var(--danger);">Error: ${e.message}</td></tr>`;
   }
 }
 
