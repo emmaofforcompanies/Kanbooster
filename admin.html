@@ -759,6 +759,11 @@ async function bulkAssignLodge() {
 // NAVIGATION
 // ============================================
 function showSection(name) {
+  if (name === 'poll-payments') {
+    const t = toLocalYMD(new Date());
+    document.getElementById('poll-from-date').value = t;
+    document.getElementById('poll-to-date').value = t;
+  }
   document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   document.getElementById('section-' + name).classList.add('active');
