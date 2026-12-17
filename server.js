@@ -239,6 +239,11 @@ app.post('/api/save-balance-link', async (req, res) => {
     if (!voucherCode || !balancePath) {
       return res.status(400).json({ error: 'Missing fields' });
     }
+
+      // must be a path on the site itself (starts with one "/", no "@", no backslash, no spaces)
+    if (balancePath.charAt(0) !== '/' || balancePath.charAt(1) === '/' || /[@\\\s]/.test(balancePath)) {
+      return res.status(400).json({ error: 'Invalid balance path' });
+    }
     await supabase.from('voucher_balance_links').insert({
       voucher_code: voucherCode,
       balance_url: balancePath,
@@ -1202,10 +1207,20 @@ app.post('/api/flw-webhook', async (req, res) => {
 
     // Already completed — nothing to do
     if (txn.status === 'completed' && txn.voucher_code) return;
+    if (!['pending', 'confirmed'].includes(txn.status)) return;
 
     const expectedAmount = parseFloat(txn.amount);
+    if (!(paidAmount >= expectedAmount - 0.01)) {
+      await supabase.from('web_transactions')
+        .update({ status: 'underpaid', flw_ref: flwRef, payment_provider: 'Flutterwave' })
+        .eq('payment_code', identifierCode);
+      return;
+    }
 
-    // Exact match — deliver voucher
+    // Only one delivery at a time, even if Flutterwave sends this twice
+    const claimed = await claimTransactionForVerification(identifierCode, txn.status);
+    if (!claimed) return;
+
     const voucher = await assignVoucher(txn.product_id, txn.site_name);
     if (!voucher) {
       await supabase.from('web_transactions').update({ status: 'out_of_stock', flw_ref: flwRef })
@@ -1237,7 +1252,7 @@ app.post('/api/paystack-webhook', async (req, res) => {
   try {
     const crypto = require('crypto');
     const hash = crypto.createHmac('sha512', process.env.PAYSTACK_SECRET_KEY)
-      .update(JSON.stringify(req.body)).digest('hex');
+      .update(req.rawBody || JSON.stringify(req.body)).digest('hex');
 
     if (hash !== req.headers['x-paystack-signature']) {
       console.warn('Paystack webhook: invalid signature');
@@ -1260,8 +1275,19 @@ app.post('/api/paystack-webhook', async (req, res) => {
     if (!txn) return;
 
     if (txn.status === 'completed' && txn.voucher_code) return;
+    if (!['pending', 'confirmed'].includes(txn.status)) return;
 
     const expectedAmount = parseFloat(txn.amount);
+    if (!(paidAmount >= expectedAmount - 0.01)) {
+      await supabase.from('web_transactions')
+        .update({ status: 'underpaid', flw_ref: pstkRef, payment_provider: 'Paystack' })
+        .eq('payment_code', identifierCode);
+      return;
+    }
+
+    // Only one delivery at a time, even if Paystack sends this twice
+    const claimed = await claimTransactionForVerification(identifierCode, txn.status);
+    if (!claimed) return;
 
     const voucher = await assignVoucher(txn.product_id, txn.site_name);
     if (!voucher) {
@@ -1284,41 +1310,48 @@ app.post('/api/paystack-webhook', async (req, res) => {
   }
 });
 
-// Confirm payment and deliver voucher (called after FLW callback)
+// Confirm payment (called by the "I've Paid" button when status is already 'confirmed').
+// It NEVER trusts the browser: it only hands out a voucher for a purchase that the
+// payment provider has already verified (webhook / status check set it to 'confirmed').
 app.post('/api/confirm-payment', purchaseLimiter, async (req, res) => {
   try {
     const identifierCode = sanitizeString(req.body.identifier_code || '', 30);
-    const flwRef = sanitizeString(req.body.flw_ref || '', 100);
-    const txRef = sanitizeString(req.body.tx_ref || '', 100);
-
     if (!isValidIdentifier(identifierCode)) return res.status(400).json({ error: 'Invalid identifier' });
 
-    // Verify payment with Flutterwave API server-side
-    let verifiedAmount = null;
-    let verifiedStatus = null;
+    const { data: txn } = await supabase
+      .from('web_transactions').select('*').eq('payment_code', identifierCode).single();
+    if (!txn) return res.status(404).json({ error: 'Transaction not found' });
 
-    if (flwRef) {
-      try {
-        const https = require('https');
-        const verifyResponse = await new Promise((resolve, reject) => {
-          const options = {
-            hostname: 'api.flutterwave.com',
-            path: `/v3/transactions/${flwRef}/verify`,
-            method: 'GET',
-            headers: {
-              'Authorization': `Bearer ${process.env.FLW_SECRET_KEY}`,
-              'Content-Type': 'application/json',
-              'User-Agent': 'Mozilla/5.0 (compatible; KanBooster/1.0)',
-            }
-          };
-          const r = https.request(options, (resp) => {
-            let data = '';
-            resp.on('data', chunk => data += chunk);
-            resp.on('end', () => resolve(JSON.parse(data)));
-          });
-          r.on('error', reject);
-          r.end();
-        });
+    if (txn.status === 'completed' && txn.voucher_code) {
+      return res.json({ success: true, voucher: txn.voucher_code });
+    }
+    if (txn.status !== 'confirmed') {
+      return res.status(400).json({ error: 'Payment not verified yet' });
+    }
+
+    // only one delivery at a time
+    const claimed = await claimTransactionForVerification(identifierCode, 'confirmed');
+    if (!claimed) return res.status(409).json({ error: 'Delivery in progress, try again' });
+
+    const voucher = await assignVoucher(txn.product_id, txn.site_name);
+    if (!voucher) {
+      await supabase.from('web_transactions').update({ status: 'out_of_stock' }).eq('payment_code', identifierCode);
+      return res.status(400).json({ error: 'out_of_stock' });
+    }
+
+    await supabase.from('web_transactions').update({
+      status: 'completed',
+      voucher_code: voucher,
+      sent: 'delivered',
+      delivered_at: new Date().toISOString(),
+    }).eq('payment_code', identifierCode);
+
+    res.json({ success: true, voucher });
+  } catch(e) {
+    console.error('confirm-payment error:', e);
+    res.status(500).json({ error: 'Payment confirmation failed' });
+  }
+});
 
         // Verify Paystack payment (called from frontend after inline callback)
 app.post('/api/verify-paystack', purchaseLimiter, async (req, res) => {
@@ -1597,7 +1630,9 @@ return res.json({ status: 'completed', voucher: txn.voucher_code, product_name: 
               return res.json({ status: 'overpaid', voucher: null });
             }
 
-            // Exact match — deliver voucher
+            // Exact match — only one delivery at a time
+            const claimedNow = await claimTransactionForVerification(identifierCode, txn.status);
+            if (!claimedNow) return res.json({ status: txn.status, voucher: null });
             const voucher = await assignVoucher(txn.product_id, txn.site_name);
             if (!voucher) {
               await supabase.from('web_transactions')
@@ -1666,6 +1701,7 @@ app.post('/api/retrieve-voucher', async (req, res) => {
       for (const txn of pending) {
         let paid = txn.status === 'confirmed'; // payment already verified, just needs a voucher
         let ref  = txn.flw_ref || '';
+        let provider = txn.payment_provider || '';
 
         // Claim this transaction so admin poll / another retrieve request can't
         // double-verify and double-assign it at the same time.
@@ -1700,8 +1736,9 @@ app.post('/api/retrieve-voucher', async (req, res) => {
             r.end();
           });
           const flwTxn = flwSearch?.data?.[0];
-          if (flwTxn && flwTxn.status === 'successful') {
+          if (flwTxn && flwTxn.status === 'successful' && parseFloat(flwTxn.amount) >= parseFloat(txn.amount) - 0.01) {
             paid = true;
+            provider = 'Flutterwave';
             ref  = flwTxn.flw_ref || '';
           }
         } catch(e) {
@@ -1726,8 +1763,9 @@ app.post('/api/retrieve-voucher', async (req, res) => {
               r.on('error', reject);
               r.end();
             });
-            if (pstkVerify?.data?.status === 'success') {
+            if (pstkVerify?.data?.status === 'success' && parseFloat(pstkVerify.data.amount) / 100 >= parseFloat(txn.amount) - 0.01) {
               paid = true;
+              provider = 'Paystack';
               ref  = String(pstkVerify.data.id || '');
             }
           } catch(e) {
@@ -1744,7 +1782,7 @@ app.post('/api/retrieve-voucher', async (req, res) => {
               sent: 'delivered',
               delivery_method: 'web',
               flw_ref: ref,
-              payment_provider: ref && !ref.startsWith('FLW-') ? 'Paystack' : 'Flutterwave',
+              payment_provider: provider || txn.payment_provider || '',
               delivered_at: new Date().toISOString(),
             }).eq('payment_code', txn.payment_code);
             if (!data) data = [];
@@ -1819,7 +1857,7 @@ async function verifyAdmin(req, res, next) {
 
 // Admin login
 // Admin login
-app.post('/api/admin/login', async (req, res) => {
+app.post('/api/admin/login', loginLimiter, async (req, res) => {
   try {
     // Strip ALL whitespace and special chars from username, just trim password
     const username = (req.body.username || '').replace(/\s+/g, '').substring(0, 50);
@@ -2236,6 +2274,7 @@ app.post('/api/admin/deliver', verifyAdmin, async (req, res) => {
       voucher_code: voucherCode,
       payment_code: paymentCode,
       delivery_method: 'manual',
+      payment_provider: 'Manual',
       sent: 'delivered',
       timestamp: new Date().toISOString(),
     });
@@ -2296,6 +2335,7 @@ app.post('/api/admin/poll-payments', verifyAdmin, async (req, res) => {
 
       let paid = false;
       let ref = txn.flw_ref || '';
+      let provider = txn.payment_provider || '';
 
       try {
         const flwSearch = await new Promise((resolve, reject) => {
@@ -2314,8 +2354,9 @@ app.post('/api/admin/poll-payments', verifyAdmin, async (req, res) => {
           r.end();
         });
         const flwTxn = flwSearch?.data?.[0];
-        if (flwTxn && flwTxn.status === 'successful') {
+        if (flwTxn && flwTxn.status === 'successful' && parseFloat(flwTxn.amount) >= parseFloat(txn.amount) - 0.01) {
           paid = true;
+          provider = 'Flutterwave';
           ref = flwTxn.flw_ref || '';
         }
       } catch(e) {
@@ -2339,8 +2380,9 @@ app.post('/api/admin/poll-payments', verifyAdmin, async (req, res) => {
             r.on('error', reject);
             r.end();
           });
-          if (pstkVerify?.data?.status === 'success') {
+          if (pstkVerify?.data?.status === 'success' && parseFloat(pstkVerify.data.amount) / 100 >= parseFloat(txn.amount) - 0.01) {
             paid = true;
+            provider = 'Paystack';
             ref = String(pstkVerify.data.id || '');
           }
         } catch(e) {
@@ -2356,6 +2398,7 @@ app.post('/api/admin/poll-payments', verifyAdmin, async (req, res) => {
             voucher_code: voucherCode,
             sent: 'delivered',
             delivery_method: 'admin_poll',
+            payment_provider: provider,
             flw_ref: ref,
             delivered_at: new Date().toISOString(),
           }).eq('payment_code', txn.payment_code);
