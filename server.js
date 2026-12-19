@@ -2428,6 +2428,7 @@ async function assignVoucher(productId, siteName) {
 // PAGE ROUTES
 // ============================================
 app.get('/', (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache, must-revalidate');
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
