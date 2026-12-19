@@ -588,7 +588,7 @@
         </div>
         <div class="divider"></div>
         <div class="alert alert-warning" style="margin-bottom:12px; font-size:0.82rem;">
-          ⚠️ <strong>Store your voucher somewhere safe until expired.</strong> You can retrieve this voucher for up to 30 days using the same phone number and browser/device you purchased with.
+          ⚠️ <strong>Store your voucher somewhere safe until expired.</strong> You can retrieve this voucher for up to 30 days using the same phone number and browser/device you purchased with (<strong id="voucher-browser-name">this browser</strong>).
         </div>
         <div class="alert alert-info" style="margin-bottom:0;">
           📡 Connect to the WiFi → You'll be redirected to enter your voucher code.
@@ -711,6 +711,21 @@ function getDeviceId() {
   return id;
 }
 
+function getBrowserName() {
+  const ua = navigator.userAgent || '';
+  if (/FBAN|FBAV/.test(ua)) return 'Facebook app browser';
+  if (/Instagram/.test(ua)) return 'Instagram app browser';
+  if (/; wv\)|WebView/.test(ua)) return 'the WiFi login page or in-app browser';
+  if (/SamsungBrowser/.test(ua)) return 'Samsung Internet';
+  if (/OPR\/|Opera|OPT\//.test(ua)) return 'Opera';
+  if (/UCBrowser/.test(ua)) return 'UC Browser';
+  if (/EdgA|Edg\//.test(ua)) return 'Edge';
+  if (/Firefox|FxiOS/.test(ua)) return 'Firefox';
+  if (/CriOS|Chrome/.test(ua)) return 'Chrome';
+  if (/Safari/.test(ua)) return 'Safari';
+  return 'your browser';
+}
+  
 function generateIdentifier() {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
   let result = '';
@@ -1045,6 +1060,7 @@ async function proceedToPayment() {
     phone: currentPhone, site_name: currentSite, product_id: selectedProduct.id,
     identifier_code: identifierCode, device_id: deviceId,
     lodge_name: window._chosenLodge || '',
+    browser_name: getBrowserName(),
   });
   selectedProduct.price = result.amount;
   selectedProduct.name  = result.product_name;
@@ -1325,6 +1341,7 @@ function saveVoucherLocally(code) {
 
 function showVoucher(code, productName) {
   document.getElementById('voucher-display').textContent = code;
+  const bn = document.getElementById('voucher-browser-name'); if (bn) bn.textContent = getBrowserName();
   if (identifierCode) apiPost('/api/voucher-seen', { identifier_code: identifierCode, via: 'page' }).catch(()=>{});
   document.getElementById('voucher-product-name').textContent = productName || selectedProduct?.name || '';
   document.getElementById('voucher-site-display').textContent = currentSite ? `Site: ${currentSite}` : '';
@@ -1361,7 +1378,9 @@ async function retrieveCode() {
 
     if (!result.found) {
       if (result.device_mismatch) {
-        resultDiv.innerHTML = `<div class="card"><div class="alert alert-warning">🔒 Security check failed. Vouchers can only be retrieved from the <strong>same device</strong> used during purchase.<br><br>Contact support: <strong>${settings.support_phone || ''}</strong></div></div>`;
+        const ob = result.other_browser ? '<strong>' + result.other_browser + '</strong>' : 'another browser (for example the WiFi login page or an app)';
+        const ot = result.other_time ? new Date(result.other_time).toLocaleString('en-NG', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
+        resultDiv.innerHTML = `<div class="card"><div class="alert alert-warning">🔒 A voucher bought with this number${ot ? ' on ' + ot : ''} is waiting in ${ob}.<br><br>Open ${ob} on this phone and use Retrieve Code there.<br><br>Still stuck? Contact support: <strong>${settings.support_phone || ''}</strong></div></div>`;
       } else {
         resultDiv.innerHTML = `<div class="card"><div class="alert alert-warning">❌ No vouchers found for this number in the last 30 days of delivery from this device.<br><br>Contact support: <strong>${settings.support_phone || ''}</strong></div></div>`;
       }
