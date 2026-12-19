@@ -1457,6 +1457,20 @@ app.post('/api/admin/bulk-update-lodge', verifyAdmin, async (req, res) => {
 });
 
 
+app.post('/api/voucher-seen', async (req, res) => {
+  try {
+    const code = sanitizeString(req.body.identifier_code || '', 30);
+    const via = sanitizeString(req.body.via || 'page', 20);
+    if (!isValidIdentifier(code)) return res.status(400).json({ error: 'Invalid code' });
+    await supabase.from('web_transactions')
+      .update({ voucher_seen_at: new Date().toISOString(), voucher_seen_via: via })
+      .eq('payment_code', code)
+      .eq('status', 'completed')
+      .is('voucher_seen_at', null);
+    res.json({ ok: true });
+  } catch (e) { res.json({ ok: false }); }
+});
+
 // Check transaction status (polling)
 // Check transaction status (polling) — also auto-verifies pending payments via FLW
 app.get('/api/transaction-status', async (req, res) => {
@@ -1723,6 +1737,7 @@ app.post('/api/retrieve-voucher', async (req, res) => {
     res.json({
       found: true,
       vouchers: matching.map(t => ({
+        payment_code: t.payment_code,
         voucher_code: t.voucher_code,
         amount: t.amount,
         timestamp: t.timestamp,
