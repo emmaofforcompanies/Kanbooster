@@ -623,6 +623,7 @@ const product = { name: spProduct.name, price: finalPrice };
       recipient_phone: phone,
       device_id: sanitizeString(req.body.device_id || '', 100),
       delivery_method: 'web',
+      browser_name: sanitizeString(req.body.browser_name || '', 40),
     }).select().single();
 
     if (error) throw error;
@@ -1600,7 +1601,7 @@ app.post('/api/retrieve-voucher', async (req, res) => {
 
     // First check for already-completed transactions
     let { data } = await supabase.from('web_transactions')
-      .select('payment_code, voucher_code, amount, timestamp, site_name, device_id')
+      .select('payment_code, voucher_code, amount, timestamp, site_name, device_id, browser_name, voucher_seen_at')
       .eq('phone', phone)
       .eq('status', 'completed')
       .gte('timestamp', cutoff)
@@ -1732,7 +1733,13 @@ app.post('/api/retrieve-voucher', async (req, res) => {
     const matching = data.filter(t => t.device_id === deviceId);
 
     if (matching.length === 0) {
-      return res.json({ found: false, device_mismatch: true });
+      const other = data.slice().sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))[0];
+      return res.json({
+        found: false,
+        device_mismatch: true,
+        other_browser: other.browser_name || '',
+        other_time: other.timestamp,
+      });
     }
 
     for (const t of matching) {
