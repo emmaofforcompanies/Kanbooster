@@ -1498,6 +1498,7 @@ app.get('/api/transaction-status', async (req, res) => {
   .eq('product_id', txn.product_id)
   .ilike('site_name', txn.site_name)
   .single();
+await supabase.from('web_transactions').update({ voucher_seen_at: new Date().toISOString(), voucher_seen_via: 'page' }).eq('payment_code', identifierCode).is('voucher_seen_at', null);
 return res.json({ status: 'completed', voucher: txn.voucher_code, product_name: spName?.name || '' });
     }
 
@@ -1569,7 +1570,7 @@ return res.json({ status: 'completed', voucher: txn.voucher_code, product_name: 
               payment_provider: 'Flutterwave',
               delivered_at: new Date().toISOString(),
             }).eq('payment_code', identifierCode);
-
+            await supabase.from('web_transactions').update({ voucher_seen_at: new Date().toISOString(), voucher_seen_via: 'page' }).eq('payment_code', identifierCode).is('voucher_seen_at', null);
             return res.json({ status: 'completed', voucher });
           }
         }
@@ -1734,6 +1735,10 @@ app.post('/api/retrieve-voucher', async (req, res) => {
       return res.json({ found: false, device_mismatch: true });
     }
 
+    for (const t of matching) {
+      if (t.payment_code) await supabase.from('web_transactions').update({ voucher_seen_at: new Date().toISOString(), voucher_seen_via: 'retrieve' }).eq('payment_code', t.payment_code).is('voucher_seen_at', null);
+    }
+    
     res.json({
       found: true,
       vouchers: matching.map(t => ({
