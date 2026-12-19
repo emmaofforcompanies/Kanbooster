@@ -1325,6 +1325,7 @@ function saveVoucherLocally(code) {
 
 function showVoucher(code, productName) {
   document.getElementById('voucher-display').textContent = code;
+  if (identifierCode) apiPost('/api/voucher-seen', { identifier_code: identifierCode, via: 'page' }).catch(()=>{});
   document.getElementById('voucher-product-name').textContent = productName || selectedProduct?.name || '';
   document.getElementById('voucher-site-display').textContent = currentSite ? `Site: ${currentSite}` : '';
   showPage('page-4');
@@ -1366,7 +1367,7 @@ async function retrieveCode() {
       }
       return;
     }
-
+    result.vouchers.forEach(v => { if (v.payment_code) apiPost('/api/voucher-seen', { identifier_code: v.payment_code, via: 'retrieve' }).catch(()=>{}); });
     let html = '<div class="card"><div class="card-title">✅ Your Vouchers</div>';
     for (const v of result.vouchers) {
       const date = new Date(v.timestamp).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
