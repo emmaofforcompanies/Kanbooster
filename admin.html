@@ -248,7 +248,7 @@
           <div class="table-wrap">
             <table>
               <thead><tr><th>Date</th><th>Phone</th><th>Amount</th><th>Site</th><th>Lodge</th><th>Status</th><th>Method</th><th>Voucher</th><th>Seen</th><th>Source</th></tr></thead>
-<tbody id="txn-body"><tr><td colspan="9" ...>Set filters and click Search</td></tr></tbody>
+<tbody id="txn-body"><tr><td colspan="10">Set filters and click Search</td></tr></tbody>
             </table>
           </div>
           <div class="pagination" id="txn-pagination"></div>
@@ -951,7 +951,7 @@ async function loadTransactions(page = 1) {
   const lodge = document.getElementById('txn-lodge').value.trim();
   const search = document.getElementById('txn-search').value.trim();
   const tbody = document.getElementById('txn-body');
-  tbody.innerHTML = '<tr><td colspan="9" style="color:var(--text2); text-align:center;"><span class="spinner"></span></td></tr>';
+  tbody.innerHTML = '<tr><td colspan="10" style="color:var(--text2); text-align:center;"><span class="spinner"></span></td></tr>';
 
   try {
     let url = `/api/admin/transactions?page=${page}`;
@@ -964,7 +964,7 @@ async function loadTransactions(page = 1) {
 
     const { data, count } = await apiGet(url);
     if (!data || data.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="9" style="color:var(--text2); text-align:center;">No transactions found</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" style="color:var(--text2); text-align:center;">No transactions found</td></tr>';
       document.getElementById('txn-pagination').innerHTML = '';
       return;
     }
@@ -1000,7 +1000,7 @@ async function loadTransactions(page = 1) {
     const totalPages = Math.ceil((count||0) / PAGE_SIZE);
     renderPagination('txn-pagination', page, totalPages, 'loadTransactions');
   } catch(e) {
-    tbody.innerHTML = `<tr><td colspan="9" style="color:var(--danger);">Error: ${e.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="10" style="color:var(--danger);">Error: ${e.message}</td></tr>`;
   }
 }
 
@@ -1457,10 +1457,10 @@ async function forceDeliver(paymentCode, productId, siteName) {
       resultEl.innerHTML = `<div class="alert alert-info">No pending/confirmed transactions found for this phone number in that range.</div>`;
     } else {
       const badgeFor = (outcome) => ({
-        delivered: '<span class="badge badge-success">✅ Delivered</span>',
-        not_found: '<span class="badge badge-warning">⏳ Not paid yet</span>',
-        out_of_stock: '<span class="badge badge-danger">⚠️ Out of stock</span>',
-        skipped_in_progress: '<span class="badge badge-warning">🔄 Already being processed</span>',
+        delivered: '<span class="badge badge-green">✅ Delivered</span>',
+        not_found: '<span class="badge badge-orange">⏳ Not paid yet</span>',
+        out_of_stock: '<span class="badge badge-red">⚠️ Out of stock</span>',
+        skipped_in_progress: '<span class="badge badge-orange">🔄 Already being processed</span>',
       }[outcome] || outcome);
 
       const rows = results.map(r => `
