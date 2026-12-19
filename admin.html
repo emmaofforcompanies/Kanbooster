@@ -247,7 +247,7 @@
         <div class="card">
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Date</th><th>Phone</th><th>Amount</th><th>Site</th><th>Lodge</th><th>Status</th><th>Method</th><th>Voucher</th><th>Source</th></tr></thead>
+              <thead><tr><th>Date</th><th>Phone</th><th>Amount</th><th>Site</th><th>Lodge</th><th>Status</th><th>Method</th><th>Voucher</th><th>Seen</th><th>Source</th></tr></thead>
 <tbody id="txn-body"><tr><td colspan="9" ...>Set filters and click Search</td></tr></tbody>
             </table>
           </div>
@@ -977,6 +977,9 @@ async function loadTransactions(page = 1) {
       const voucher = t.voucher_code
         ? `<span style="font-family:'JetBrains Mono',monospace; font-size:0.75rem; color:var(--success);">${t.voucher_code}</span>`
         : '<span style="color:var(--text3)">—</span>';
+      const seen = t.voucher_seen_at
+        ? `<span style="color:var(--success); font-size:0.75rem;" title="${t.voucher_seen_via || ''}">✅ ${new Date(t.voucher_seen_at).toLocaleString('en-NG', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</span>`
+        : '<span style="color:var(--text3)">—</span>';
       return `<tr>
         <td style="font-size:0.78rem; color:var(--text2);">${date}</td>
         <td>${t.phone || 'N/A'}</td>
@@ -986,6 +989,7 @@ async function loadTransactions(page = 1) {
         <td>${statusToBadge(t.status)}</td>
         <td style="font-size:0.78rem;">${t.payment_provider || '—'}</td>
         <td>${voucher}</td>
+        <td>${seen}</td>
         <td>${source}</td>
       </tr>`;
     }).join('');
