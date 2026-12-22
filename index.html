@@ -1344,7 +1344,7 @@ function showVoucher(code, productName) {
   const bn = document.getElementById('voucher-browser-name'); if (bn) bn.textContent = getBrowserName();
   if (identifierCode) apiPost('/api/voucher-seen', { identifier_code: identifierCode, via: 'page' }).catch(()=>{});
   document.getElementById('voucher-product-name').textContent = productName || selectedProduct?.name || '';
-  document.getElementById('voucher-site-display').textContent = currentSite ? `Site: ${currentSite}` : '';
+  document.getElementById('voucher-site-display').textContent = currentSite ? currentSite + (window._chosenLodge ? ': ' + window._chosenLodge : '') : '';
   showPage('page-4');
   setStep(4);
   document.getElementById('step-4').classList.add('done');
