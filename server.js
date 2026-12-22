@@ -1602,7 +1602,7 @@ app.post('/api/retrieve-voucher', async (req, res) => {
 
     // First check for already-completed transactions
     let { data } = await supabase.from('web_transactions')
-      .select('payment_code, voucher_code, amount, timestamp, site_name, device_id, browser_name, voucher_seen_at, product_id, product_name')
+      .select('payment_code, voucher_code, amount, timestamp, site_name, lodge_name, device_id, browser_name, voucher_seen_at, product_id, product_name')
       .eq('phone', phone)
       .eq('status', 'completed')
       .gte('timestamp', cutoff)
@@ -1763,6 +1763,7 @@ app.post('/api/retrieve-voucher', async (req, res) => {
         amount: t.amount,
         timestamp: t.timestamp,
         site_name: t.site_name,
+        lodge_name: t.lodge_name || '',
         product_name: t.product_name || '',
       }))
     });
