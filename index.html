@@ -1378,9 +1378,9 @@ async function retrieveCode() {
 
     if (!result.found) {
       if (result.device_mismatch) {
-        const ob = result.other_browser ? '<strong>' + result.other_browser + '</strong>' : 'the browser or device you used to pay';
+        const ob = result.other_browser ? '<strong>' + result.other_browser + '</strong> browser' : 'the browser you used to pay';
         const ot = result.other_time ? new Date(result.other_time).toLocaleString('en-NG', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
-        resultDiv.innerHTML = `<div class="card"><div class="alert alert-warning">🔒 A voucher bought with this number${ot ? ' on ' + ot : ''} is waiting in ${ob} browser on another device.<br><br>Open ${ob} browser on that device and use Retrieve Code there.<br><br>Still stuck? Contact support: <strong>${settings.support_phone || ''}</strong></div></div>`;
+        resultDiv.innerHTML = `<div class="card"><div class="alert alert-warning">🔒 A voucher bought with this number${ot ? ' on ' + ot : ''} is waiting in ${ob} on another device.<br><br>Open ${ob} on that device and use Retrieve Code there.<br><br>Still stuck? Contact support: <strong>${settings.support_phone || ''}</strong></div></div>`;
       } else {
         resultDiv.innerHTML = `<div class="card"><div class="alert alert-warning">❌ No vouchers found for this number in the last 30 days of delivery from this device.<br><br>Contact support: <strong>${settings.support_phone || ''}</strong></div></div>`;
       }
