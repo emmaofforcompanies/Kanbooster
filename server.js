@@ -624,6 +624,7 @@ const product = { name: spProduct.name, price: finalPrice };
       device_id: sanitizeString(req.body.device_id || '', 100),
       delivery_method: 'web',
       browser_name: sanitizeString(req.body.browser_name || '', 40),
+      product_name: product.name,
     }).select().single();
 
     if (error) throw error;
@@ -1601,7 +1602,7 @@ app.post('/api/retrieve-voucher', async (req, res) => {
 
     // First check for already-completed transactions
     let { data } = await supabase.from('web_transactions')
-      .select('payment_code, voucher_code, amount, timestamp, site_name, device_id, browser_name, voucher_seen_at')
+      .select('payment_code, voucher_code, amount, timestamp, site_name, device_id, browser_name, voucher_seen_at, product_id, product_name')
       .eq('phone', phone)
       .eq('status', 'completed')
       .gte('timestamp', cutoff)
@@ -1745,6 +1746,14 @@ app.post('/api/retrieve-voucher', async (req, res) => {
     for (const t of matching) {
       if (t.payment_code) await supabase.from('web_transactions').update({ voucher_seen_at: new Date().toISOString(), voucher_seen_via: 'retrieve' }).eq('payment_code', t.payment_code).is('voucher_seen_at', null);
     }
+
+    for (const t of matching) {
+      if (!t.product_name && t.product_id) {
+        const { data: sp } = await supabase.from('site_prices').select('name')
+          .eq('product_id', String(t.product_id)).ilike('site_name', t.site_name || '').single();
+        t.product_name = (sp && sp.name) || '';
+      }
+    }
     
     res.json({
       found: true,
@@ -1754,6 +1763,7 @@ app.post('/api/retrieve-voucher', async (req, res) => {
         amount: t.amount,
         timestamp: t.timestamp,
         site_name: t.site_name,
+        product_name: t.product_name || '',
       }))
     });
   } catch(e) {
