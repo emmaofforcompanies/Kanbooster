@@ -1395,7 +1395,7 @@ async function retrieveCode() {
           <span style="font-size:0.8rem; color:var(--text2);">${date}</span>
           <span style="font-size:0.8rem; color:var(--accent);">₦${parseInt(v.amount).toLocaleString()}</span>
         </div>
-        <div style="font-size:0.82rem; color:var(--text); margin-bottom:8px;">${v.product_name || ''}${v.product_name && v.site_name ? ' · ' : ''}${v.site_name ? 'Site: ' + v.site_name : ''}</div>
+        <div style="font-size:0.82rem; color:var(--text); margin-bottom:8px;">${v.product_name || ''}${v.product_name && v.site_name ? ' · ' : ''}${v.site_name ? v.site_name + (v.lodge_name ? ': ' + v.lodge_name : '') : ''}</div>
         <div style="font-family:'Syne',sans-serif; font-size:1.3rem; font-weight:800; color:var(--accent); letter-spacing:2px; word-break:break-all; margin-bottom:8px;">${v.voucher_code}</div>
         <button onclick="navigator.clipboard.writeText('${v.voucher_code}').then(()=>this.textContent='✅ Copied!').catch(()=>{})"
           style="background:rgba(0,212,255,0.1); border:1px solid var(--accent); color:var(--accent); border-radius:8px; padding:6px 16px; font-size:0.78rem; font-family:'Syne',sans-serif; font-weight:700; cursor:pointer;">
