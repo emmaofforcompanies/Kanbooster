@@ -955,7 +955,7 @@ async function loadTransactions(page = 1) {
   const to = document.getElementById('txn-to').value;
   const status = document.getElementById('txn-status').value;
   const site = document.getElementById('txn-site').value;
-  const lodge = document.getElementById('txn-lodge').value.trim();
+  const lodges = [...document.querySelectorAll('.txn-lodge-cb:checked')].map(c => c.value);
   const plans = [...document.querySelectorAll('.txn-plan-cb:checked')].map(c => c.value);
   const search = document.getElementById('txn-search').value.trim();
   const tbody = document.getElementById('txn-body');
