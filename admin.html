@@ -1024,6 +1024,11 @@ function updatePlanLabel() {
     picked.length === 0 ? 'All Plans' : picked.length === 1 ? picked[0] : picked.length + ' plans selected';
 }
 
+document.addEventListener('click', function(e) {
+  const box = document.getElementById('txn-plan-box');
+  if (box && box.open && !box.contains(e.target)) box.open = false;
+});
+  
 function clearPlanFilter() {
   document.querySelectorAll('.txn-plan-cb').forEach(c => c.checked = false);
   updatePlanLabel();
