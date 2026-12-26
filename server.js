@@ -1879,7 +1879,10 @@ app.get('/api/admin/transactions', verifyAdmin, async (req, res) => {
     if (status) query = query.eq('status', status);
     if (site) query = query.ilike('site_name', site.replace(/\s+/g, ''));
     if (lodge) query = query.ilike('lodge_name', '%' + sanitizeString(lodge, 100) + '%');
-    if (plan) query = query.ilike('product_name', '%' + sanitizeString(plan, 100) + '%');
+    if (plan) {
+      const plans = String(plan).split('|').map(p => p.trim().substring(0, 100)).filter(Boolean);
+      if (plans.length) query = query.in('product_name', plans);
+    }
     if (search) query = query.or(`phone.ilike.%${search}%,payment_code.ilike.%${search}%,voucher_code.ilike.%${search}%`);
     query = query.order('timestamp', { ascending: false })
       .range((page - 1) * pageSize, page * pageSize - 1);
