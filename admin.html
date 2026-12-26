@@ -1018,14 +1018,15 @@ async function loadPlanFilter() {
     const box = document.getElementById('txn-plan-list');
     if (!box) return;
     box.innerHTML = '<div style="margin-bottom:6px;"><a href="#" onclick="clearPlanFilter(); return false;" style="color:var(--accent); font-size:0.78rem;">Clear all</a></div>' +
-      names.map(n => `<label style="display:block; padding:4px 0; font-size:0.85rem; cursor:pointer;"><input type="checkbox" class="txn-plan-cb" value="${n.replace(/"/g, '&quot;')}" onchange="updatePlanLabel()"> ${n}</label>`).join('');
+      names.map(n => `<label style="display:block; padding:4px 0; font-size:0.85rem; cursor:pointer;"><input type="checkbox" class="txn-plan-cb" value="${n.replace(/"/g, '&quot;')}" onchange="updatePlanLabel()"> ${n}</label>`).join('') +
+      '<label style="display:block; padding:4px 0; font-size:0.85rem; cursor:pointer; border-top:1px solid var(--border); margin-top:4px;"><input type="checkbox" class="txn-plan-cb" value="__OTHERS__" onchange="updatePlanLabel()"> Others</label>';
   } catch(e) {}
 }
 
 function updatePlanLabel() {
   const picked = [...document.querySelectorAll('.txn-plan-cb:checked')].map(c => c.value);
   document.getElementById('txn-plan-label').textContent =
-    picked.length === 0 ? 'All Plans' : picked.length === 1 ? picked[0] : picked.length + ' plans selected';
+    picked.length === 0 ? 'All Plans' : picked.length === 1 ? (picked[0] === '__OTHERS__' ? 'Others' : picked[0]) : picked.length + ' plans selected';
 }
 
 document.addEventListener('click', function(e) {
@@ -1042,14 +1043,15 @@ async function loadLodgeFilter() {
     const box = document.getElementById('txn-lodge-list');
     if (!box) return;
     box.innerHTML = '<div style="margin-bottom:6px;"><a href="#" onclick="clearLodgeFilter(); return false;" style="color:var(--accent); font-size:0.78rem;">Clear all</a></div>' +
-      names.map(n => `<label style="display:block; padding:4px 0; font-size:0.85rem; cursor:pointer;"><input type="checkbox" class="txn-lodge-cb" value="${n.replace(/"/g, '&quot;')}" onchange="updateLodgeLabel()"> ${n}</label>`).join('');
+      names.map(n => `<label style="display:block; padding:4px 0; font-size:0.85rem; cursor:pointer;"><input type="checkbox" class="txn-lodge-cb" value="${n.replace(/"/g, '&quot;')}" onchange="updateLodgeLabel()"> ${n}</label>`).join('') +
+      '<label style="display:block; padding:4px 0; font-size:0.85rem; cursor:pointer; border-top:1px solid var(--border); margin-top:4px;"><input type="checkbox" class="txn-lodge-cb" value="__OTHERS__" onchange="updateLodgeLabel()"> Others</label>';
   } catch(e) {}
 }
 
 function updateLodgeLabel() {
   const picked = [...document.querySelectorAll('.txn-lodge-cb:checked')].map(c => c.value);
   document.getElementById('txn-lodge-label').textContent =
-    picked.length === 0 ? 'All Lodges' : picked.length === 1 ? picked[0] : picked.length + ' lodges selected';
+    picked.length === 0 ? 'All Lodges' : picked.length === 1 ? (picked[0] === '__OTHERS__' ? 'Others' : picked[0]) : picked.length + ' lodges selected';
 }
 
 function clearLodgeFilter() {
