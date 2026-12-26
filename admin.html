@@ -766,6 +766,7 @@ async function bulkAssignLodge() {
 // NAVIGATION
 // ============================================
 function showSection(name) {
+  if (name === 'transactions') loadTransactions();
   if (name === 'poll-payments') {
     const t = toLocalYMD(new Date());
     document.getElementById('poll-from-date').value = t;
