@@ -1870,7 +1870,7 @@ app.post('/api/admin/logout', verifyAdmin, async (req, res) => {
 // Admin: get transactions
 app.get('/api/admin/transactions', verifyAdmin, async (req, res) => {
   try {
-    const { from, to, status, search, site, lodge, page = 1 } = req.query;
+    const { from, to, status, search, site, lodge, plan, page = 1 } = req.query;
     const pageSize = 50;
 
     let query = supabase.from('web_transactions').select('*', { count: 'exact' });
@@ -1879,6 +1879,7 @@ app.get('/api/admin/transactions', verifyAdmin, async (req, res) => {
     if (status) query = query.eq('status', status);
     if (site) query = query.ilike('site_name', site.replace(/\s+/g, ''));
     if (lodge) query = query.ilike('lodge_name', '%' + sanitizeString(lodge, 100) + '%');
+    if (plan) query = query.ilike('product_name', '%' + sanitizeString(plan, 100) + '%');
     if (search) query = query.or(`phone.ilike.%${search}%,payment_code.ilike.%${search}%,voucher_code.ilike.%${search}%`);
     query = query.order('timestamp', { ascending: false })
       .range((page - 1) * pageSize, page * pageSize - 1);
