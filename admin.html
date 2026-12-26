@@ -1269,7 +1269,7 @@ async function loadSiteList() {
     let lodgeOpts = [];
     try { const r = await apiGet('/api/lodges'); lodgeOpts = r.lodges || []; } catch(e) {}
     ms.innerHTML = '<option value="">Select lodge...</option>' + (lodgeOpts.length
-      ? lodgeOpts.map(l => `<option value="${l.site}">${l.label}</option>`).join('')
+      ? lodgeOpts.map(l => `<option value="${l.site}" data-lodge="${l.lodge.replace(/"/g, '&quot;')}">${l.label}</option>`).join('')
       : sites.map(s => `<option value="${s}">${s}</option>`).join(''));
 
     // Populate site filter on New Customers page
@@ -1556,6 +1556,8 @@ async function manualDeliver() {
   const site = document.getElementById('manual-site').value;
   const phone = document.getElementById('manual-phone').value.trim();
   const amount = document.getElementById('manual-amount').value.trim();
+  const siteSel = document.getElementById('manual-site');
+  const lodgeName = (siteSel.options[siteSel.selectedIndex] && siteSel.options[siteSel.selectedIndex].dataset.lodge) || '';
   const resultEl = document.getElementById('manual-deliver-result');
   const btn = document.getElementById('manual-deliver-btn');
 
@@ -1574,6 +1576,7 @@ async function manualDeliver() {
       site_name: site,
       phone: phone,
       amount_paid: amount,
+      lodge_name: lodgeName,
     });
 
     resultEl.style.display = 'block';
