@@ -240,7 +240,10 @@
   <option value="">All Sites</option>
 </select>
 <input type="text" class="filter-input" id="txn-lodge" placeholder="Filter by lodge name...">
-<input type="text" class="filter-input" id="txn-plan" placeholder="Filter by voucher plan...">
+<details id="txn-plan-box" style="position:relative;">
+  <summary class="filter-input" id="txn-plan-label" style="cursor:pointer; list-style:none; min-width:170px;">All Plans</summary>
+  <div id="txn-plan-list" style="position:absolute; z-index:20; background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:8px 12px; max-height:260px; overflow-y:auto; min-width:210px; margin-top:4px;"></div>
+</details>
 <input type="text" class="filter-input" id="txn-search" placeholder="Search phone/code...">
           <button class="btn btn-primary" onclick="loadTransactions()">Search</button>
         </div>
@@ -950,7 +953,7 @@ async function loadTransactions(page = 1) {
   const status = document.getElementById('txn-status').value;
   const site = document.getElementById('txn-site').value;
   const lodge = document.getElementById('txn-lodge').value.trim();
-  const plan = document.getElementById('txn-plan').value.trim();
+  const plans = [...document.querySelectorAll('.txn-plan-cb:checked')].map(c => c.value);
   const search = document.getElementById('txn-search').value.trim();
   const tbody = document.getElementById('txn-body');
   tbody.innerHTML = '<tr><td colspan="10" style="color:var(--text2); text-align:center;"><span class="spinner"></span></td></tr>';
@@ -962,7 +965,7 @@ async function loadTransactions(page = 1) {
     if (status) url += `&status=${encodeURIComponent(status)}`;
     if (site) url += `&site=${encodeURIComponent(site)}`;
     if (lodge) url += `&lodge=${encodeURIComponent(lodge)}`;
-    if (plan) url += `&plan=${encodeURIComponent(plan)}`;
+    if (plans.length) url += `&plan=${encodeURIComponent(plans.join('|'))}`;
     if (search) url += `&search=${encodeURIComponent(search)}`;
 
     const { data, count } = await apiGet(url);
@@ -1004,6 +1007,28 @@ async function loadTransactions(page = 1) {
   }
 }
 
+async function loadPlanFilter() {
+  try {
+    const { products } = await apiGet('/api/admin/products');
+    const names = [...new Set((products || []).map(p => p.name).filter(Boolean))].sort();
+    const box = document.getElementById('txn-plan-list');
+    if (!box) return;
+    box.innerHTML = '<div style="margin-bottom:6px;"><a href="#" onclick="clearPlanFilter(); return false;" style="color:var(--accent); font-size:0.78rem;">Clear all</a></div>' +
+      names.map(n => `<label style="display:block; padding:4px 0; font-size:0.85rem; cursor:pointer;"><input type="checkbox" class="txn-plan-cb" value="${n.replace(/"/g, '&quot;')}" onchange="updatePlanLabel()"> ${n}</label>`).join('');
+  } catch(e) {}
+}
+
+function updatePlanLabel() {
+  const picked = [...document.querySelectorAll('.txn-plan-cb:checked')].map(c => c.value);
+  document.getElementById('txn-plan-label').textContent =
+    picked.length === 0 ? 'All Plans' : picked.length === 1 ? picked[0] : picked.length + ' plans selected';
+}
+
+function clearPlanFilter() {
+  document.querySelectorAll('.txn-plan-cb').forEach(c => c.checked = false);
+  updatePlanLabel();
+}
+  
 function statusToBadge(status) {
   const map = { completed:'badge-green', pending:'badge-orange', confirmed:'badge-blue', out_of_stock:'badge-red', underpaid:'badge-red', overpaid:'badge-red', refund:'badge-grey', not_confirmed:'badge-grey' };
   return `<span class="badge ${map[status]||'badge-grey'}">${status}</span>`;
@@ -1233,7 +1258,7 @@ async function loadSiteList() {
     const ds = document.getElementById('dash-site');
     if (ds) ds.innerHTML = '<option value="">All Sites</option>' +
       sites.map(s => `<option value="${s}">${s}</option>`).join('');
-
+    loadPlanFilter();
   } catch(e) { showToast('❌ Could not load sites', 'error'); }
 }
 
