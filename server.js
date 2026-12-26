@@ -1878,7 +1878,10 @@ app.get('/api/admin/transactions', verifyAdmin, async (req, res) => {
     if (to) query = query.lte('timestamp', to + 'T23:59:59');
     if (status) query = query.eq('status', status);
     if (site) query = query.ilike('site_name', site.replace(/\s+/g, ''));
-    if (lodge) query = query.ilike('lodge_name', '%' + sanitizeString(lodge, 100) + '%');
+    if (lodge) {
+      const lodges = String(lodge).split('|').map(l => l.trim().substring(0, 100)).filter(Boolean);
+      if (lodges.length) query = query.in('lodge_name', lodges);
+    }
     if (plan) {
       const plans = String(plan).split('|').map(p => p.trim().substring(0, 100)).filter(Boolean);
       if (plans.length) query = query.in('product_name', plans);
