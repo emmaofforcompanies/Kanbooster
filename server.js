@@ -2204,7 +2204,7 @@ res.json({ customers: enrichedNew });
 // Admin: manual deliver
 app.post('/api/admin/deliver', verifyAdmin, async (req, res) => {
   try {
-    const { product_id, site_name, phone, amount_paid } = req.body;
+    const { product_id, site_name, phone, amount_paid, lodge_name } = req.body;
 
     if (!product_id || !site_name || !phone || !amount_paid) {
       return res.status(400).json({ error: 'Missing required fields' });
@@ -2223,10 +2223,21 @@ app.post('/api/admin/deliver', verifyAdmin, async (req, res) => {
     if (!voucherCode) return res.status(404).json({ error: 'No voucher codes available for this product' });
 
     const paymentCode = 'MANUAL-' + Date.now();
+    const nowIso = new Date().toISOString();
+    let manualLodge = sanitizeString(lodge_name || '', 100);
+    if (!manualLodge) {
+      try {
+        const { data: reg } = await supabase.from('customer_register')
+          .select('lodge_name').eq('phone', sanitizeString(phone, 15)).single();
+        if (reg && reg.lodge_name) manualLodge = reg.lodge_name;
+      } catch (e) {}
+    }
     await supabase.from('web_transactions').insert({
       phone: sanitizeString(phone, 15),
-      site_name: sanitizeString(site_name, 50),
+      site_name: normalizeSiteName(sanitizeString(site_name, 50)),
+      lodge_name: manualLodge,
       product_id: String(product_id),
+      product_name: sp.name,
       amount: parseFloat(amount_paid),
       status: 'completed',
       voucher_code: voucherCode,
@@ -2234,7 +2245,10 @@ app.post('/api/admin/deliver', verifyAdmin, async (req, res) => {
       delivery_method: 'manual',
       payment_provider: 'Manual',
       sent: 'delivered',
-      timestamp: new Date().toISOString(),
+      timestamp: nowIso,
+      delivered_at: nowIso,
+      voucher_seen_at: nowIso,
+      voucher_seen_via: 'admin',
     });
 
     res.json({
