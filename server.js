@@ -1867,6 +1867,31 @@ app.post('/api/admin/logout', verifyAdmin, async (req, res) => {
   res.json({ success: true });
 });
 
+const OTHERS_KEY = '__OTHERS__';
+
+function buildGroupFilter(col, selected, known) {
+  const q = s => '"' + String(s).replace(/(["\\])/g, '\\$1') + '"';
+  const picked = selected.filter(x => x !== OTHERS_KEY);
+  const parts = [];
+  if (picked.length) parts.push(`${col}.in.(${picked.map(q).join(',')})`);
+  if (selected.includes(OTHERS_KEY)) {
+    if (!known.length) return '';
+    parts.push(`${col}.is.null`);
+    parts.push(`${col}.not.in.(${known.map(q).join(',')})`);
+  }
+  return parts.join(',');
+}
+
+async function knownLodgeNames() {
+  const list = await loadLodgeList();
+  return [...new Set(list.map(l => l.lodge).filter(Boolean))];
+}
+
+async function knownPlanNames() {
+  const { data } = await supabase.from('site_prices').select('name');
+  return [...new Set((data || []).map(r => r.name).filter(Boolean))];
+}
+
 // Admin: get transactions
 app.get('/api/admin/transactions', verifyAdmin, async (req, res) => {
   try {
@@ -1880,11 +1905,13 @@ app.get('/api/admin/transactions', verifyAdmin, async (req, res) => {
     if (site) query = query.ilike('site_name', site.replace(/\s+/g, ''));
     if (lodge) {
       const lodges = String(lodge).split('|').map(l => l.trim().substring(0, 100)).filter(Boolean);
-      if (lodges.length) query = query.in('lodge_name', lodges);
+      const f = buildGroupFilter('lodge_name', lodges, lodges.includes(OTHERS_KEY) ? await knownLodgeNames() : []);
+      if (f) query = query.or(f);
     }
     if (plan) {
       const plans = String(plan).split('|').map(p => p.trim().substring(0, 100)).filter(Boolean);
-      if (plans.length) query = query.in('product_name', plans);
+      const f = buildGroupFilter('product_name', plans, plans.includes(OTHERS_KEY) ? await knownPlanNames() : []);
+      if (f) query = query.or(f);
     }
     if (search) query = query.or(`phone.ilike.%${search}%,payment_code.ilike.%${search}%,voucher_code.ilike.%${search}%`);
     query = query.order('timestamp', { ascending: false })
