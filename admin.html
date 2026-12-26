@@ -240,6 +240,7 @@
   <option value="">All Sites</option>
 </select>
 <input type="text" class="filter-input" id="txn-lodge" placeholder="Filter by lodge name...">
+<input type="text" class="filter-input" id="txn-plan" placeholder="Filter by voucher plan...">
 <input type="text" class="filter-input" id="txn-search" placeholder="Search phone/code...">
           <button class="btn btn-primary" onclick="loadTransactions()">Search</button>
         </div>
@@ -247,8 +248,8 @@
         <div class="card">
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Date</th><th>Phone</th><th>Amount</th><th>Site</th><th>Lodge</th><th>Status</th><th>Method</th><th>Voucher</th><th>Seen</th><th>Source</th></tr></thead>
-<tbody id="txn-body"><tr><td colspan="10">Set filters and click Search</td></tr></tbody>
+              <thead><tr><th>Date</th><th>Phone</th><th>Amount</th><th>Site</th><th>Lodge</th><th>Status</th><th>Method</th><th>Voucher</th><th>Seen</th><th>Plan</th></tr></thead>
+<tbody id="txn-body"><tr><td colspan="10" style="color:var(--text2); text-align:center;">Set filters and click Search</td></tr></tbody>
             </table>
           </div>
           <div class="pagination" id="txn-pagination"></div>
@@ -949,6 +950,7 @@ async function loadTransactions(page = 1) {
   const status = document.getElementById('txn-status').value;
   const site = document.getElementById('txn-site').value;
   const lodge = document.getElementById('txn-lodge').value.trim();
+  const plan = document.getElementById('txn-plan').value.trim();
   const search = document.getElementById('txn-search').value.trim();
   const tbody = document.getElementById('txn-body');
   tbody.innerHTML = '<tr><td colspan="10" style="color:var(--text2); text-align:center;"><span class="spinner"></span></td></tr>';
@@ -960,6 +962,7 @@ async function loadTransactions(page = 1) {
     if (status) url += `&status=${encodeURIComponent(status)}`;
     if (site) url += `&site=${encodeURIComponent(site)}`;
     if (lodge) url += `&lodge=${encodeURIComponent(lodge)}`;
+    if (plan) url += `&plan=${encodeURIComponent(plan)}`;
     if (search) url += `&search=${encodeURIComponent(search)}`;
 
     const { data, count } = await apiGet(url);
@@ -971,9 +974,6 @@ async function loadTransactions(page = 1) {
 
     tbody.innerHTML = data.map(t => {
       const date = t.timestamp ? t.timestamp.substring(0,16).replace('T',' ') : 'N/A';
-      const source = t.delivery_method === 'web' ? '<span class="badge badge-blue">WEB</span>' :
-                     t.delivery_method === 'sms' ? '<span class="badge badge-orange">SMS</span>' :
-                     '<span class="badge badge-grey">TG</span>';
       const voucher = t.voucher_code
         ? `<span style="font-family:'JetBrains Mono',monospace; font-size:0.75rem; color:var(--success);">${t.voucher_code}</span>`
         : '<span style="color:var(--text3)">—</span>';
@@ -990,7 +990,7 @@ async function loadTransactions(page = 1) {
         <td style="font-size:0.78rem;">${t.payment_provider || '—'}</td>
         <td>${voucher}</td>
         <td>${seen}</td>
-        <td>${source}</td>
+        <td style="font-size:0.78rem;">${t.product_name || '—'}</td>
       </tr>`;
     }).join('');
     
